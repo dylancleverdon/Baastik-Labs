@@ -364,7 +364,10 @@ namespace tutti
         void checkPlugins (const juce::XmlElement& set);
         // round 3
         std::string trackOf (const Doc& doc, const std::string& id) const;
-        bool blockedByLock (Ops& ops);          // removes edits to tracks others are on; puts Live back
+        bool blockedMassDelete (Ops& ops);      // big or just-after-opening deletions: not shared, put back
+        double liveBoundAt = -1000.0, massDeleteWindowStart = 0, lastMassDeleteNotice = -1000.0;
+        int removedTracksInWindow = 0, removedInWindow = 0;
+                bool blockedByLock (Ops& ops);          // removes edits to tracks others are on; puts Live back
         void recordUndo (const Ops& ops);       // before submitting my own edits
         void addMessage (const std::string& who, const std::string& text, const std::string& track, double time);
         void writeCompleteCopy (const Json& meta, const juce::File& dir, const juce::String& name, bool reveal);

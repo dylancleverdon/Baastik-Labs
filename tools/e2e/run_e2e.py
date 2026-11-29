@@ -558,6 +558,17 @@ def main():
         cara.cmd(cmd="chat", text="nice")
         check(h.run(10, lambda: any("cara: nice" in a for a in alice.state().get("activity", []))), "messages arrive")
 
+        print("4e. Something deletes most of the song in Cara's Live: it isn't shared, and comes back")
+        while len(cara.song.tracks) < 4:
+            cara.song.create_midi_track(-1)
+        check(h.run(15, lambda: len(alice.song.tracks) == len(cara.song.tracks)), "everyone has the same tracks")
+        count = len(alice.song.tracks)
+        for i in range(count - 1, 0, -1):
+            cara.song.delete_track(i)
+        check(h.run(15, lambda: len(cara.song.tracks) == count), "Cara's tracks come back")
+        h.run(2.0)
+        check(len(alice.song.tracks) == count and len(bob.song.tracks) == count, "and nobody else lost them")
+
         print("5. Cara asks to be Player 1; Alice says yes")
         cara.cmd(cmd="request_p1")
         check(h.run(10, lambda: cara.peer_id in alice.state()["p1_requests"]), "Alice sees the request")

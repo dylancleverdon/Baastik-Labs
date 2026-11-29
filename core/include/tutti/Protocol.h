@@ -17,7 +17,7 @@ namespace tutti::protocol
 {
     // Bump when messages change incompatibly. Peers with different versions refuse to share a
     // session; the one with the older version checks for an update.
-    inline constexpr int kProtocolVersion = 1;
+    inline constexpr int kProtocolVersion = 2; // 2: an older Tutti could delete tracks while joining
 
     inline constexpr int kPeerPort = 47380;  // Tutti app <-> Tutti app, on the Tailscale address
     inline constexpr int kLocalPort = 47381; // Tutti app <-> Remote Script / Stand-in, on 127.0.0.1

@@ -88,6 +88,73 @@ namespace tutti
         return true;
     }
 
+    // ================================================================== never wiping out a song
+
+    bool Engine::blockedMassDelete (Ops& ops)
+    {
+        // Deleting a lot of a song at once is almost never what someone meant, and right after
+        // Live opened the song it's never what they did by hand: it's a bug (an older Tutti
+        // once deleted tracks while joining and shared that with everyone). Such deletions
+        // aren't shared; Live is put back the way the song is.
+        const double t = now();
+        if (t - massDeleteWindowStart > 10.0)
+        {
+            massDeleteWindowStart = t;
+            removedTracksInWindow = removedInWindow = 0;
+        }
+        const auto doc = sessionPtr->replica().optimistic();
+        int tracks = 0, removedTracks = 0, removed = 0;
+        for (const auto& id : doc.children ("song"))
+            if (const auto* e = doc.find (id); e != nullptr && e->type == "track")
+                ++tracks;
+        for (const auto& op : ops)
+            if (op.kind == Op::Kind::remove && doc.has (op.id))
+            {
+                ++removed;
+                if (const auto* e = doc.find (op.id); e != nullptr && e->type == "track")
+                    ++removedTracks;
+            }
+        if (removed == 0)
+            return false;
+        const bool justOpened = t - liveBoundAt < 30.0;
+        const int windowTracks = removedTracksInWindow + removedTracks;
+        const int windowAll = removedInWindow + removed;
+        const bool tooMuch = (justOpened && (windowTracks >= 2 || windowAll >= 10))
+                             || (windowTracks >= 3 && windowTracks * 2 >= tracks);
+        if (! tooMuch)
+        {
+            removedTracksInWindow = windowTracks;
+            removedInWindow = windowAll;
+            return false;
+        }
+        Ops keep;
+        Json items = Json::array();
+        for (auto& op : ops)
+        {
+            if (op.kind != Op::Kind::remove || ! doc.has (op.id))
+            {
+                keep.push_back (std::move (op));
+                continue;
+            }
+            Json state = Json::array();
+            for (const auto& id : doc.subtree (op.id))
+                state.push_back (doc.entityJson (id));
+            items.push_back (Json { { "id", op.id }, { "deep", true }, { "state", std::move (state) } });
+        }
+        ops = std::move (keep);
+        sendToLive (Json { { "type", "reconcile" }, { "items", toLive (items) } });
+        log ("not sharing " + std::to_string (removed) + " deletions (" + std::to_string (removedTracks) + " tracks"
+             + (justOpened ? ", just after Live opened the song" : "") + "): putting them back in Live");
+        if (t - lastMassDeleteNotice > 10.0)
+        {
+            lastMassDeleteNotice = t;
+            notice (justOpened ? "Tutti stopped Live from deleting parts of the song as it opened, and put them back."
+                               : "That deleted a lot of the song at once, so Tutti didn't share it and put it back. "
+                                 "Delete fewer tracks at a time if you meant it.");
+        }
+        return true;
+    }
+
     // ================================================================== undoing my own changes
 
     void Engine::recordUndo (const Ops& ops)

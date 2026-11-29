@@ -1038,6 +1038,7 @@ namespace tutti
                 editedSinceSave = false;
             }
             liveBound = true;
+            liveBoundAt = now();
             bindFailures = 0;
             liveStatus = "In sync";
             stale.clear();
@@ -1179,6 +1180,7 @@ namespace tutti
         {
             if (! ops.empty())
                 editedSinceSave = true;
+            blockedMassDelete (ops);
             blockedByLock (ops);
             noteSaveNeeded (ops);
             // A plugin's own settings (its patch) only travel with a save: note the change so
@@ -1479,6 +1481,7 @@ namespace tutti
         tuttiWrote[currentSong.getFullPathName().toStdString()] = songStamp;
         sessionPtr->start (sessionId, currentSongName, std::move (*doc), 0, snapshotId, now());
         liveBound = true;
+        liveBoundAt = now();
         liveStatus = "In sync";
         startStatus.clear();
         notice ("Session started: " + currentSongName + ". You're Player 1.");

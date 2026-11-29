@@ -47,18 +47,22 @@ namespace tutti
         // just after a recording), and can get in Live's way while it finishes the file. Reading
         // it as a stream shares access with Live, so it's what Windows always uses.
         to.deleteFile();
+        juce::int64 length = -1;
         {
             juce::FileInputStream in (from);
             juce::FileOutputStream out (to);
             if (! in.openedOk() || ! out.openedOk())
                 return false;
-            if (out.writeFromInputStream (in, -1) != in.getTotalLength())
+            length = in.getTotalLength();
+            if (out.writeFromInputStream (in, -1) != length)
                 return false;
             out.flush();
             if (out.getStatus().failed())
                 return false;
         }
-        return to.getSize() == from.getSize();
+        // Compare with what was read, not the size Windows lists for the original: while Live
+        // still has a new recording open, that can lag behind. (The caller checks the hash.)
+        return to.getSize() == length;
     }
 
     namespace

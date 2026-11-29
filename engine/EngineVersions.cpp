@@ -150,9 +150,24 @@ namespace tutti
                     auto hash = hashOfStorePath (f);
                     if (hash.empty() || ! (contentStore.has (hash) || contentStore.hasPreviewWav (hash)))
                     {
-                        auto h = contentStore.add (f, error);
+                        // A recording Live has only just finished can be busy for a moment.
+                        std::optional<std::string> h;
+                        for (int attempt = 0; attempt < 5 && ! h; ++attempt)
+                        {
+                            if (attempt > 0)
+                                juce::Thread::sleep (1500);
+                            h = contentStore.add (f, error);
+                        }
                         if (! h)
+                        {
+                            const auto name = f.getFileName().toStdString();
+                            const auto why = error.toStdString();
+                            post ([this, name, why] {
+                                log ("couldn't share " + name + " with this save: " + why);
+                                notice ("Couldn't share " + name + " with this save. Save again in a moment.");
+                            });
                             continue;
+                        }
                         hash = *h;
                         audio::ensurePreview (contentStore, hash, error);
                         als::rewrite (ref, contentStore.fileFor (hash), saved.getParentDirectory());
@@ -352,6 +367,43 @@ namespace tutti
             reloadWhenMerged = true;
             latestSnapshot = str (meta, "id");
             return;
+        }
+        {
+            // Every audio file the song uses has to be here first, or Live shows it offline.
+            // (A save can name a recording the saver's Tutti hadn't listed among its files.)
+            if (reloadWhenMerged && str (meta, "id") == audioWaitFor && now() - audioCheckedAt < 1.0)
+                return; // still waiting: look again in a second
+            audioCheckedAt = now();
+            juce::String err;
+            std::vector<std::string> missing;
+            if (auto set = als::load (contentStore.fileFor (str (meta, "als")), err))
+                for (auto& ref : als::fileRefs (*set))
+                {
+                    const auto hash = hashOfStorePath (juce::File (ref.path.replaceCharacter ('\\', '/')));
+                    if (! hash.empty() && ! contentStore.has (hash) && ! contentStore.hasPreviewWav (hash))
+                        missing.push_back (hash);
+                }
+            const auto id = str (meta, "id");
+            if (id != audioWaitFor)
+            {
+                audioWaitFor = id;
+                audioWaitSince = now();
+            }
+            if (! missing.empty() && now() - audioWaitSince < 90.0)
+            {
+                for (const auto& h : missing)
+                    wantFile (h, true);
+                if (! reloadWhenMerged)
+                {
+                    log ("update waits for " + std::to_string (missing.size()) + " audio file(s)");
+                    notice ("Getting the new audio...");
+                }
+                reloadWhenMerged = true;
+                latestSnapshot = id;
+                return;
+            }
+            if (! missing.empty())
+                log ("opening the update without " + std::to_string (missing.size()) + " audio file(s) nobody sent");
         }
         if (liveIsBusy())
         {

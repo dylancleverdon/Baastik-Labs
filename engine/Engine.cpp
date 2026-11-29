@@ -1032,8 +1032,8 @@ namespace tutti
                 reloading = false;
                 // Only ever Tutti's own other file: in a linked project folder the person's own
                 // song sits next to these and must never be touched.
-                if (auto other = alternateSong (currentSong); other != currentSong)
-                    other.deleteFile();
+                // The other copy of the song file is left alone (the next update overwrites it):
+                // if Live were still on it, deleting it would make Live ask where to save.
                 notice ("Your Live is up to date.");
                 editedSinceSave = false;
             }
@@ -1253,15 +1253,16 @@ namespace tutti
                         std::optional<std::string> h;
                         for (int attempt = 0; attempt < 12 && ! h; ++attempt)
                         {
-                            if (attempt > 0)
-                                juce::Thread::sleep (2500);
-                            for (int settle = 0; settle < 40; ++settle)
+                            // Leave a new recording alone while Live finishes it: Live reopens the
+                            // file right after recording stops, and on Windows that can fail
+                            // (leaving the clip offline) if anyone else has it open just then.
+                            juce::Thread::sleep (attempt > 0 ? 2500 : 2000);
+                            for (int settle = 0, still = 0; settle < 60 && still < 4; ++settle)
                             {
                                 const auto size = path.getSize();
                                 const auto modified = path.getLastModificationTime();
                                 juce::Thread::sleep (250);
-                                if (size == path.getSize() && modified == path.getLastModificationTime())
-                                    break;
+                                still = (size == path.getSize() && modified == path.getLastModificationTime()) ? still + 1 : 0;
                             }
                             h = contentStore.add (path, error);
                         }

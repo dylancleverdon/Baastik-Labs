@@ -130,6 +130,22 @@ namespace tutti
     {
         if (sessionPtr->inSession() || ! lastSongFile.existsAsFile())
             return;
+        // Someone is already running this song's session (often the friend who hosted it last
+        // time): join theirs instead of starting a second one.
+        for (const auto& [peer, hello] : peerHellos)
+        {
+            const auto& summary = field (hello, "session");
+            if (! summary.is_object() || str (summary, "p1") != peer)
+                continue;
+            if (str (summary, "id") == lastSessionId || (! lastSong.empty() && str (summary, "song") == lastSong))
+            {
+                log ("continue: joining " + str (summary, "song") + " (" + str (hello, "name") + ")");
+                notice ("Joining " + str (summary, "song") + "...");
+                joinSession (peer);
+                return;
+            }
+        }
+        log ("continue: sharing " + lastSongFile.getFullPathName().toStdString());
         juce::String error;
         if (! startSession (lastSongFile, error))
             notice (error.toStdString());

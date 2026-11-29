@@ -451,7 +451,17 @@ class FakeTrack(_Listenable, _Data):
         for _ in range(num_scenes if kind in ("midi", "audio") else 0):
             self._clip_slots.append(ClipSlot(self))
 
-    name = _prop("name")
+    @property
+    def name(self):
+        if self.__dict__.get("_dead"):
+            # What Live does when a script touches a track that was deleted.
+            raise TypeError("Python argument types in None.None(Track) did not match C++ signature")
+        return self.__dict__.get("_name")
+
+    @name.setter
+    def name(self, value):
+        self._set("name", value)
+
     color = _prop("color")
     mute = _track_prop("mute", ("master",), "Main track has no mute")
     solo = _track_prop("solo", ("master",), "Main track has no solo")
@@ -666,6 +676,7 @@ class FakeSong(_Listenable, _Data):
     def delete_track(self, index):
         _guard()
         tracks = list(self._tracks)
+        tracks[index].__dict__["_dead"] = True
         del tracks[index]
         self.__dict__["_tracks"] = tracks
         self._notify("tracks")

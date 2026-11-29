@@ -512,7 +512,7 @@ def test_hello_says_which_script_version_is_running():
     song = demo_song()
     bridge = FakeBridge()
     Engine(song, Live.Application.Application(song), Live, bridge).tick()
-    assert bridge.take("hello")[0]["script"] == "8"
+    assert bridge.take("hello")[0]["script"] == "9"
 
 
 def test_hello_names_the_open_set_so_the_app_knows_live_opened_its_file():
@@ -689,3 +689,31 @@ def test_hello_is_sent_when_live_hands_out_a_new_wrapper_each_time():
         t[0] += 1.0
         engine.tick()
     assert len(bridge.take("hello")) == 1
+
+
+def test_track_ids_left_from_an_earlier_session_dont_delete_tracks():
+    # The song file still carries the ids of the session it was last saved in; a new session
+    # has new ids. Joining must match those tracks by place, not delete them.
+    a, song_a, _, _ = make_engine(demo_song())
+    doc, path_map, notes_map = capture(a)
+    song_b = clone_song(song_a)
+    for i, t in enumerate(song_b.tracks):
+        t.set_data("tutti_id", "e-old-session-%d" % i)
+    b, song_b, _, _ = make_engine(song_b)
+    b.bridge.inbox.append({"type": "bind", "doc": doc, "map": path_map, "notes": notes_map, "session": "s1"})
+    b.tick()
+    stats = b.bridge.take("bound")[0]["stats"]
+    assert stats["removed"] == 0 and stats["new"] == 0
+    assert [t.name for t in song_b.tracks] == [t.name for t in song_a.tracks]
+    verify(b)
+
+
+def test_a_track_deleted_behind_tuttis_back_is_made_again():
+    a, song_a, b, song_b, _ = joined_pair()
+    vox = b.id_of(song_b.tracks[2])
+    song_b.tracks[2].__dict__["_dead"] = True
+    song_b.__dict__["_tracks"] = list(song_b.tracks)[:2]
+    assert b._drop_dead_bindings() >= 1
+    assert vox not in b.live
+    assert b._realize_all() >= 1
+    assert [t.name for t in song_b.tracks] == [t.name for t in song_a.tracks]

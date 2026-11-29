@@ -15,7 +15,7 @@ import time
 from . import livemodel as lm
 from .mirror import Mirror
 
-SCRIPT_VERSION = "8"   # the app asks people to restart Live when its script is newer
+SCRIPT_VERSION = "9"   # the app asks people to restart Live when its script is newer
 PROTOCOL = 1
 APPLY_BUDGET = 400          # entity writes per tick, so a big join doesn't freeze Live
 FULL_SCAN_EVERY = 4.0       # seconds: catch changes that have no listener (warp mode, gain...)
@@ -561,6 +561,10 @@ class Engine(object):
             eid = None
             if etype == "track" and self.caps.get("data"):
                 eid = lm.safe(lambda: obj.get_data("tutti_id", None))
+                if eid and not self.mirror.has(eid):
+                    # Left in the file by an earlier session: it says nothing about whether
+                    # this track was deleted, so go by where the track is instead.
+                    eid = None
             if not eid:
                 eid = path_map.get(path)
             return eid
@@ -586,7 +590,7 @@ class Engine(object):
             if isinstance(r, tuple):
                 gone.append(("scene", scene))
         self._match_leftovers("song", "scene", list(song.scenes), claimed, stats,
-                              lambda o, p: True)
+                              lambda o, p: True, skip=[o for _, o in gone])
 
         collections = [("T", list(song.tracks), None), ("R", list(song.return_tracks), "return")]
         for prefix, tracks, forced_kind in collections:
@@ -596,9 +600,10 @@ class Engine(object):
                 if isinstance(r, tuple):
                     gone.append(("track", track))
         self._match_leftovers("song", "track", list(song.tracks), claimed, stats,
-                              lambda o, p: p.get("kind") == lm.track_kind(o) and p.get("kind") != "return")
+                              lambda o, p: p.get("kind") == lm.track_kind(o) and p.get("kind") != "return",
+                              skip=[o for _, o in gone])
         self._match_leftovers("song", "track", list(song.return_tracks), claimed, stats,
-                              lambda o, p: p.get("kind") == "return")
+                              lambda o, p: p.get("kind") == "return", skip=[o for _, o in gone])
         master_id = None
         for eid in self.mirror.children("song", "track"):
             if self.mirror.props(eid).get("kind") == "master":
@@ -625,10 +630,14 @@ class Engine(object):
         self._match_leftovers("song", "cue", cues, claimed, stats,
                               lambda o, p: lm.same(p.get("time"), lm.num(o.time)))
 
-        # Things the shared song no longer has.
+        # Things the shared song no longer has. Never delete something that got matched after
+        # all (or that holds matched things): only what nothing in the song points at.
         for etype, obj in gone:
+            if self.id_of(obj) is not None or self._holds_bound(etype, obj):
+                continue
             if self._delete_live_object(etype, obj):
                 stats["removed"] += 1
+        self._drop_dead_bindings()
 
         # Make Live match the document: create what's missing, set what differs.
         stats["created"] += self._realize_all()
@@ -642,11 +651,38 @@ class Engine(object):
         self.log("bound: %s" % stats)
         return stats
 
-    def _match_leftovers(self, parent, etype, objs, claimed, stats, compatible):
+    def _holds_bound(self, etype, obj):
+        """True if a track that's about to be deleted has devices or clips bound to the song."""
+        if etype != "track":
+            return False
+        inside = list(lm.safe(lambda: list(obj.devices), [])) + list(self._arrangement_clips(obj))
+        for slot in lm.safe(lambda: list(obj.clip_slots), []):
+            if lm.safe(lambda: slot.has_clip, False):
+                inside.append(slot.clip)
+        return any(self.id_of(o) is not None for o in inside)
+
+    def _drop_dead_bindings(self):
+        """Forgets Live objects that no longer exist (Live raises when they're touched), so
+        the song's version of them gets created again instead of failing every edit."""
+        dead = []
+        for eid, obj in list(self.live.items()):
+            if eid == "song":
+                continue
+            try:
+                obj.name
+            except Exception:
+                dead.append(eid)
+        for eid in dead:
+            if eid in self.live:
+                self.log("%s is gone from Live: making it again" % eid)
+                self._unbind_subtree(eid)
+        return len(dead)
+
+    def _match_leftovers(self, parent, etype, objs, claimed, stats, compatible, skip=()):
         """Pairs unbound Live objects with unclaimed entities of the same kind, in order."""
         free = [e for e in self.mirror.ordered(parent, etype) if e not in claimed]
         for obj in objs:
-            if self.id_of(obj) is not None:
+            if self.id_of(obj) is not None or any(obj == g for g in skip):
                 continue
             for eid in free:
                 if compatible(obj, self.mirror.props(eid)):
@@ -694,7 +730,8 @@ class Engine(object):
             elif eid and not self.mirror.has(eid):
                 gone.append(("clip", clip))
         self._match_leftovers(tid, "clip", arrangement, claimed, stats,
-                              lambda o, p: p.get("where") == "a" and lm.same(p.get("start"), lm.num(o.start_time)))
+                              lambda o, p: p.get("where") == "a" and lm.same(p.get("start"), lm.num(o.start_time)),
+                              skip=[o for _, o in gone])
 
         scenes = list(self.song.scenes)
         session = []

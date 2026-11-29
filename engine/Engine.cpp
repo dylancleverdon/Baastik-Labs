@@ -849,7 +849,7 @@ namespace tutti
     {
         // The Remote Script this app ships (remote_script/Tutti/engine.py SCRIPT_VERSION). Live loads
         // scripts only when it starts, so after an update it may still run the old one.
-        constexpr const char* kRemoteScriptVersion = "8";
+        constexpr const char* kRemoteScriptVersion = "9";
     }
 
     bool Engine::liveScriptOutdated() const
@@ -1340,9 +1340,19 @@ namespace tutti
              + source.getLastModificationTime().toString (true, true).toStdString() + ", "
              + std::to_string (als::tracks (*set).size()) + " tracks incl. returns and Main)");
 
-        const auto song = source.getFileNameWithoutExtension().toStdString();
+        // "Song (Tutti).als" is Tutti's own second file for "Song": the same song, so it keeps
+        // the same folder and history ("Continue" after a session often points at it).
+        auto stem = source.getFileNameWithoutExtension();
+        for (const auto* suffix : { " (Tutti 2)", " (Tutti)" })
+            if (stem.endsWith (suffix))
+            {
+                stem = stem.dropLastCharacters (juce::String (suffix).length());
+                break;
+            }
+        const auto song = stem.toStdString();
         auto folder = workspaceFor (song);
-        auto copy = folder.getChildFile (source.getFileName());
+        // In a linked project the person's own song file is never written: keep the Tutti one.
+        auto copy = folder.getChildFile (isLinkedFolder (folder) ? source.getFileName() : stem + ".als");
         startStatus = "Collecting the song's audio...";
         waitingForCapture = true;
         pendingStartSource = source;

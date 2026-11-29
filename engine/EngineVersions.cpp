@@ -411,7 +411,8 @@ namespace tutti
         }
         if (! options.pressSaveInLive)
             return;
-        switch (pressSave (true))
+        lastSaveKeyResult = pressSave (true);
+        switch (lastSaveKeyResult)
         {
             case saveKeyWrongSong:
                 notice ("Live isn't on the session song, so Tutti didn't press Save (it would ask where to save). "
@@ -438,6 +439,7 @@ namespace tutti
                 notice ("Live isn't open.");
                 break;
             default:
+                log ("couldn't press Save in Live (" + std::string (lastSaveKeyResult == saveKeyNotInFront ? "Live wouldn't come to the front" : "pressing the key failed") + ")");
                #if JUCE_MAC
                 notice ("Couldn't press Save in Live. Press Cmd+S in Live.");
                #else

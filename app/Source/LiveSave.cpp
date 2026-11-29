@@ -169,6 +169,70 @@ namespace
     }
 }
 
+namespace
+{
+    CFTypeRef copyAttr (CFTypeRef element, CFStringRef name)
+    {
+        CFTypeRef value = nullptr;
+        if (element == nullptr || AXUIElementCopyAttributeValue ((AXUIElementRef) element, name, &value) != kAXErrorSuccess)
+            return nullptr;
+        return value;
+    }
+
+    // Clicks Live's own Save menu item (the one on Cmd+S) through Accessibility. Unlike typing
+    // Cmd+S this works while Live is in the background, which macOS often won't let Tutti
+    // change. Returns false if the item couldn't be found or pressed.
+    bool pressSaveMenuItem (pid_t pid)
+    {
+        auto app = AXUIElementCreateApplication (pid);
+        if (app == nullptr)
+            return false;
+        bool pressed = false;
+        auto bar = copyAttr (app, kAXMenuBarAttribute);
+        auto menus = copyAttr (bar, kAXChildrenAttribute);
+        const auto nMenus = menus != nullptr ? CFArrayGetCount ((CFArrayRef) menus) : 0;
+        for (CFIndex m = 0; m < nMenus && ! pressed; ++m)
+        {
+            // Every menu (Live may not be in English): the item on Cmd+S is Save.
+            auto menuItem = CFArrayGetValueAtIndex ((CFArrayRef) menus, m);
+            auto submenus = copyAttr (menuItem, kAXChildrenAttribute);
+            const auto nSub = submenus != nullptr ? CFArrayGetCount ((CFArrayRef) submenus) : 0;
+            for (CFIndex k = 0; k < nSub && ! pressed; ++k)
+            {
+                auto items = copyAttr (CFArrayGetValueAtIndex ((CFArrayRef) submenus, k), kAXChildrenAttribute);
+                const auto nItems = items != nullptr ? CFArrayGetCount ((CFArrayRef) items) : 0;
+                for (CFIndex i = 0; i < nItems && ! pressed; ++i)
+                {
+                    auto item = CFArrayGetValueAtIndex ((CFArrayRef) items, i);
+                    auto key = copyAttr (item, kAXMenuItemCmdCharAttribute);
+                    auto mods = copyAttr (item, kAXMenuItemCmdModifiersAttribute);
+                    int modifiers = -1;
+                    if (mods != nullptr && CFGetTypeID (mods) == CFNumberGetTypeID())
+                        CFNumberGetValue ((CFNumberRef) mods, kCFNumberIntType, &modifiers);
+                    const auto k2 = cfString (key);
+                    // Cmd+S exactly (modifiers 0 = Command only), not Save As (Cmd+Shift+S).
+                    if ((k2 == "S" || k2 == "s") && modifiers == 0)
+                        pressed = AXUIElementPerformAction ((AXUIElementRef) item, kAXPressAction) == kAXErrorSuccess;
+                    if (key != nullptr)
+                        CFRelease (key);
+                    if (mods != nullptr)
+                        CFRelease (mods);
+                }
+                if (items != nullptr)
+                    CFRelease (items);
+            }
+            if (submenus != nullptr)
+                CFRelease (submenus);
+        }
+        if (menus != nullptr)
+            CFRelease (menus);
+        if (bar != nullptr)
+            CFRelease (bar);
+        CFRelease (app);
+        return pressed;
+    }
+}
+
 bool liveSaveDialogShowing()
 {
     id live = runningLive();
@@ -201,6 +265,8 @@ int pressSaveInLive (bool bringToFront, const std::string& expectedSong)
     // Only when Live is on the session song: anything else makes Live ask where to save.
     if (! titleShows (liveWindowTitle (pidOf (live)), expectedSong, bringToFront))
         return tutti::saveKeyWrongSong;
+    if (pressSaveMenuItem (pidOf (live)))
+        return tutti::saveKeyPressed;
     if (! liveInFront (live))
     {
         if (! bringToFront)

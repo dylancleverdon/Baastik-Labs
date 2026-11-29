@@ -15,7 +15,7 @@ import time
 from . import livemodel as lm
 from .mirror import Mirror
 
-SCRIPT_VERSION = "9"   # the app asks people to restart Live when its script is newer
+SCRIPT_VERSION = "10"   # the app asks people to restart Live when its script is newer
 PROTOCOL = 1
 APPLY_BUDGET = 400          # entity writes per tick, so a big join doesn't freeze Live
 FULL_SCAN_EVERY = 4.0       # seconds: catch changes that have no listener (warp mode, gain...)
@@ -1289,7 +1289,10 @@ class Engine(object):
         if markers and new is not None:
             lm.safe(lambda: setattr(new, "warping", True) if props.get("warp", True) else None)
             if not lm.write_warp_markers(new, markers, self.Live):
-                self._mark_stale(eid, "couldn't restore the clip's warp markers")
+                # The audio is in place and plays; only the timing marks may differ until the
+                # next save. Report it, but don't hold the clip back.
+                self._log_limited(("warp", eid), "couldn't restore the warp markers of %s (the clip is in place): %s"
+                                 % (eid, lm.write_warp_markers.last_problem))
 
     def _write_note_props(self, cid, clip, wanted):
         """wanted: {Live note id: props}. Applies only notes that differ."""

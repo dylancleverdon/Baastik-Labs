@@ -240,7 +240,8 @@ def write_warp_markers(clip, wanted, Live=None):
     wanted = [(float(b), float(s)) for b, s in wanted]
 
     def matches(a, b):
-        return abs(a[0] - b[0]) < 1e-4 and abs(a[1] - b[1]) < 1e-4
+        # Live rounds what it stores a little, so compare loosely (a millisecond / beat).
+        return abs(a[0] - b[0]) < 1e-3 and abs(a[1] - b[1]) < 1e-3
 
     current = [tuple(m) for m in read_warp_markers(clip)]
     if len(current) == len(wanted) and all(matches(a, b) for a, b in zip(current, wanted)):
@@ -264,7 +265,18 @@ def write_warp_markers(clip, wanted, Live=None):
         except Exception:
             pass
     now = [tuple(m) for m in read_warp_markers(clip)]
-    return len(now) == len(wanted) and all(matches(a, b) for a, b in zip(now, wanted))
+    # Good enough when every real marker is there: Live may keep one of its own past the end of
+    # the clip, which doesn't change how it plays.
+    last = wanted[-1][0]
+    extra = [c for c in now if not any(matches(c, m) for m in wanted) and c[0] <= last + 1e-3]
+    missing = [m for m in wanted if not any(matches(m, c) for c in now)]
+    write_warp_markers.last_problem = (None if not (missing or extra) else
+                                       "%d of %d markers missing, %d extra, %d adds refused (Live has %r, wanted %r)"
+                                       % (len(missing), len(wanted), len(extra), len(failed), now[:6], wanted[:6]))
+    return not missing and not extra
+
+
+write_warp_markers.last_problem = None
 
 
 def write_clip(clip, props, Live=None):

@@ -512,7 +512,7 @@ def test_hello_says_which_script_version_is_running():
     song = demo_song()
     bridge = FakeBridge()
     Engine(song, Live.Application.Application(song), Live, bridge).tick()
-    assert bridge.take("hello")[0]["script"] == "9"
+    assert bridge.take("hello")[0]["script"] == "10"
 
 
 def test_hello_names_the_open_set_so_the_app_knows_live_opened_its_file():

@@ -39,10 +39,13 @@ namespace tutti
         if (clonefile (from.getFullPathName().toRawUTF8(), to.getFullPathName().toRawUTF8(), 0) == 0)
             return true;
        #endif
+       #if ! JUCE_WINDOWS
         if (from.copyFileTo (to))
             return true;
+       #endif
         // Windows: CopyFile can't read a file another program still has open for writing (Live,
-        // just after a recording). Reading it as a stream shares access, so it works.
+        // just after a recording), and can get in Live's way while it finishes the file. Reading
+        // it as a stream shares access with Live, so it's what Windows always uses.
         to.deleteFile();
         {
             juce::FileInputStream in (from);

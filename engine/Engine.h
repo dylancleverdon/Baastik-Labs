@@ -309,6 +309,7 @@ namespace tutti
         void handleSnapshotNotice (const std::string& from, const Json& meta);
         void reloadInto (const Json& meta);
         std::unique_ptr<juce::XmlElement> localCopyOf (const Json& meta, const juce::File& folder, juce::String& error);
+        void repairForLive (juce::XmlElement& set, Json& map);
         void backUp (const Json& meta);
         std::string memberName (const std::string& peer) const;
 

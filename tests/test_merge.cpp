@@ -140,3 +140,60 @@ TEST_CASE ("Personal state comes from this computer's own file", "[merge]")
     als::keepPersonalState (*snapshot, Json::object(), *mine, Json::object());
     CHECK (snapshot->getChildByName ("LiveSet")->getChildByName ("Transport")->getChildByName ("LoopStart")->getIntAttribute ("Value") == 32);
 }
+
+namespace
+{
+    juce::String grouped (const char* tag, int id, const char* name, int target, int group, const char* events = "")
+    {
+        auto t = track (tag, id, name, target, events);
+        return t.replace ("<Name>", "<TrackGroupId Value=\"" + juce::String (group) + "\"/><Name>");
+    }
+}
+
+TEST_CASE ("Taking someone's change to a group keeps its members in it", "[merge]")
+{
+    // Wilson changed the group track itself (its volume automation); ours didn't touch it.
+    const auto map = mapOf ({ { "T0", "eg" }, { "T1", "ea" }, { "T2", "eb" }, { "M", "em" } });
+    auto base = set (grouped ("GroupTrack", 20, "Drums", 101, -1) + grouped ("AudioTrack", 21, "Kick", 102, 20)
+                     + grouped ("AudioTrack", 22, "Snare", 103, 20));
+    auto ours = set (grouped ("GroupTrack", 20, "Drums", 101, -1) + grouped ("AudioTrack", 21, "Kick", 102, 20, ev (1))
+                     + grouped ("AudioTrack", 22, "Snare", 103, 20));
+    auto theirs = set (grouped ("GroupTrack", 20, "Drums", 101, -1, ev (7)) + grouped ("AudioTrack", 21, "Kick", 102, 20)
+                       + grouped ("AudioTrack", 22, "Snare", 103, 20));
+    auto r = als::merge (*base, map, *ours, map, Json::object(), *theirs, map, Json::object(), false);
+    REQUIRE (r.ok());
+    CHECK (r.repairs == 0);
+    auto* tracks = r.set->getChildByName ("LiveSet")->getChildByName ("Tracks");
+    const int groupId = tracks->getChildElement (0)->getIntAttribute ("Id");
+    CHECK (groupId == 20);
+    CHECK (tracks->getChildElement (1)->getChildByName ("TrackGroupId")->getIntAttribute ("Value") == groupId);
+    CHECK (tracks->getChildElement (2)->getChildByName ("TrackGroupId")->getIntAttribute ("Value") == groupId);
+    CHECK (r.set->toString().contains ("Time=\"7\""));
+}
+
+TEST_CASE ("Broken groups are repaired so Live can open the Set", "[merge]")
+{
+    // A member of a group that's gone, an empty group, and a member away from its group.
+    auto s = set (grouped ("AudioTrack", 32, "Lost", 103, 99) + grouped ("GroupTrack", 30, "Empty", 101, -1)
+                  + grouped ("GroupTrack", 31, "Bus", 102, -1) + grouped ("AudioTrack", 34, "Plain", 105, -1)
+                  + grouped ("AudioTrack", 33, "Far", 104, 31));
+    CHECK (als::repairGroups (*s) > 0);
+    CHECK (names (*s) == std::vector<std::string> { "Lost", "Bus", "Far", "Plain", "Main" });
+    auto* tracks = s->getChildByName ("LiveSet")->getChildByName ("Tracks");
+    CHECK (tracks->getChildElement (0)->getChildByName ("TrackGroupId")->getIntAttribute ("Value") == -1);
+    CHECK (als::repairGroups (*s) == 0);
+}
+
+TEST_CASE ("A group renumbered by an earlier Tutti gets its members back", "[merge]")
+{
+    // What 0.1.67 wrote: the group got a new id, its members still point at the old one.
+    auto s = set (grouped ("GroupTrack", 50, "Drums", 101, -1) + grouped ("AudioTrack", 21, "Kick", 102, 20)
+                  + grouped ("AudioTrack", 22, "Snare", 103, 20) + grouped ("MidiTrack", 23, "Keys", 104, -1));
+    Json map = mapOf ({ { "T0", "eg" }, { "T1", "ea" }, { "T2", "eb" }, { "T3", "ek" }, { "T3/D0", "ed" } });
+    CHECK (als::repairGroups (*s, map) > 0);
+    CHECK (names (*s) == std::vector<std::string> { "Drums", "Kick", "Snare", "Keys", "Main" });
+    auto* tracks = s->getChildByName ("LiveSet")->getChildByName ("Tracks");
+    CHECK (tracks->getChildElement (1)->getChildByName ("TrackGroupId")->getIntAttribute ("Value") == 50);
+    CHECK (tracks->getChildElement (2)->getChildByName ("TrackGroupId")->getIntAttribute ("Value") == 50);
+    CHECK (map["T3/D0"] == "ed");
+}

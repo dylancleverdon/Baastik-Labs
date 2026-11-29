@@ -1,5 +1,6 @@
 #include "tutti/AlsMerge.h"
 
+#include <functional>
 #include <map>
 #include <set>
 
@@ -136,7 +137,164 @@ namespace tutti::als
         return copy.toString (juce::XmlElement::TextFormat().withoutHeader().singleLine());
     }
 
-    std::unique_ptr<juce::XmlElement> importTrack (juce::XmlElement& root, const juce::XmlElement& track)
+    namespace
+    {
+        bool isGroupable (const juce::XmlElement& e)
+        {
+            return e.hasTagName ("MidiTrack") || e.hasTagName ("AudioTrack") || e.hasTagName ("GroupTrack");
+        }
+
+        int groupOf (const juce::XmlElement& e)
+        {
+            if (auto* g = e.getChildByName ("TrackGroupId"))
+                return g->getIntAttribute ("Value", -1);
+            return -1;
+        }
+
+        void setGroupOf (juce::XmlElement& e, int id)
+        {
+            if (auto* g = e.getChildByName ("TrackGroupId"))
+                g->setAttribute ("Value", id);
+        }
+    }
+
+    int repairGroups (juce::XmlElement& root)
+    {
+        auto* set = liveSet (root);
+        auto* tracks = set != nullptr ? set->getChildByName ("Tracks") : nullptr;
+        if (tracks == nullptr)
+            return 0;
+        int fixes = 0;
+        for (int pass = 0; pass < 16; ++pass)
+        {
+            std::vector<juce::XmlElement*> list, others;
+            for (auto* e : tracks->getChildIterator())
+                (isGroupable (*e) ? list : others).push_back (e);
+            std::map<int, juce::XmlElement*> groups;
+            for (auto* e : list)
+                if (e->hasTagName ("GroupTrack"))
+                    groups[e->getIntAttribute ("Id")] = e;
+
+            // Members of a group that isn't there (or of themselves, or in a loop) leave it.
+            // Live writes a group's members right after it, so a member whose group id is wrong
+            // (an earlier Tutti renumbered the group) goes back to the group it follows.
+            bool changed = false;
+            for (size_t i = 0; i < list.size(); ++i)
+            {
+                auto* e = list[i];
+                const int g = groupOf (*e);
+                if (g == -1)
+                    continue;
+                if (groups.count (g) == 0 && i > 0)
+                {
+                    auto* prev = list[i - 1];
+                    const int adopt = prev->hasTagName ("GroupTrack") ? prev->getIntAttribute ("Id") : groupOf (*prev);
+                    if (adopt != -1 && adopt != e->getIntAttribute ("Id") && groups.count (adopt) != 0)
+                    {
+                        setGroupOf (*e, adopt);
+                        ++fixes;
+                        changed = true;
+                        continue;
+                    }
+                }
+                bool bad = groups.count (g) == 0;
+                std::set<juce::XmlElement*> seen { e };
+                for (auto* up = bad ? nullptr : groups[g]; up != nullptr && ! bad;)
+                {
+                    if (! seen.insert (up).second)
+                        bad = true;
+                    const int ug = groupOf (*up);
+                    up = ug == -1 ? nullptr : (groups.count (ug) != 0 ? groups[ug] : nullptr);
+                }
+                if (bad)
+                {
+                    setGroupOf (*e, -1);
+                    ++fixes;
+                    changed = true;
+                }
+            }
+
+            // Groups with no members are removed (Live does the same when a group empties).
+            std::map<int, int> members;
+            for (auto* e : list)
+                if (groupOf (*e) != -1)
+                    ++members[groupOf (*e)];
+            for (auto& [id, g] : groups)
+                if (members[id] == 0)
+                {
+                    tracks->removeChildElement (g, true);
+                    ++fixes;
+                    changed = true;
+                }
+            if (changed)
+                continue;
+
+            // Each group's members right after it, in their order (nested groups too).
+            std::map<int, std::vector<juce::XmlElement*>> children;
+            std::vector<juce::XmlElement*> top;
+            for (auto* e : list)
+                (groupOf (*e) == -1 ? top : children[groupOf (*e)]).push_back (e);
+            std::vector<juce::XmlElement*> order;
+            std::function<void (juce::XmlElement*)> emit = [&] (juce::XmlElement* e) {
+                order.push_back (e);
+                if (e->hasTagName ("GroupTrack"))
+                    for (auto* c : children[e->getIntAttribute ("Id")])
+                        emit (c);
+            };
+            for (auto* e : top)
+                emit (e);
+            if (order != list)
+            {
+                ++fixes;
+                for (auto* e : list)
+                    tracks->removeChildElement (e, false);
+                for (auto* e : others)
+                    tracks->removeChildElement (e, false);
+                for (auto* e : order)
+                    tracks->addChildElement (e);
+                for (auto* e : others)
+                    tracks->addChildElement (e);
+            }
+            break;
+        }
+        return fixes;
+    }
+
+    int repairGroups (juce::XmlElement& root, Json& map)
+    {
+        // Same as above, keeping the structure map's "T<i>" paths pointing at the same tracks.
+        auto* set = liveSet (root);
+        auto* tracks = set != nullptr ? set->getChildByName ("Tracks") : nullptr;
+        if (tracks == nullptr)
+            return 0;
+        std::map<const juce::XmlElement*, std::string> oldPath;
+        {
+            int t = 0;
+            for (auto* e : tracks->getChildIterator())
+                if (isTrackTag (*e) && ! e->hasTagName ("ReturnTrack"))
+                    oldPath[e] = "T" + std::to_string (t++);
+        }
+        const int fixes = repairGroups (root);
+        if (fixes == 0 || ! map.is_object())
+            return fixes;
+        Json out = Json::object();
+        for (auto it = map.begin(); it != map.end(); ++it)
+            if (it.key()[0] != 'T')
+                out[it.key()] = it.value();
+        int t = 0;
+        for (auto* e : tracks->getChildIterator())
+            if (isTrackTag (*e) && ! e->hasTagName ("ReturnTrack"))
+            {
+                const auto newPath = "T" + std::to_string (t++);
+                if (auto p = oldPath.find (e); p != oldPath.end())
+                    copySubMap (map, p->second, newPath, out);
+            }
+        map = out;
+        return fixes;
+    }
+
+    std::unique_ptr<juce::XmlElement> importTrack (juce::XmlElement& root, const juce::XmlElement& track,
+                                                   const juce::XmlElement* replacing)
     {
         auto copy = std::make_unique<juce::XmlElement> (track);
         auto* set = liveSet (root);
@@ -164,7 +322,8 @@ namespace tutti::als
         std::set<int> trackIds;
         if (auto* tracks = set->getChildByName ("Tracks"))
             for (auto* e : tracks->getChildIterator())
-                trackIds.insert (e->getIntAttribute ("Id"));
+                if (e != replacing)
+                    trackIds.insert (e->getIntAttribute ("Id"));
         if (trackIds.count (copy->getIntAttribute ("Id")) != 0)
             copy->setAttribute ("Id", (trackIds.empty() ? 0 : *trackIds.rbegin()) + 1);
         return copy;
@@ -206,6 +365,7 @@ namespace tutti::als
                 theirsIds.insert (u.id);
 
         std::set<std::string> takenFromTheirs;
+        std::map<int, int> renamedGroups; // a group from theirs given a new id: theirs id -> new id
 
         // Tracks the new save changed or added.
         juce::XmlElement* previousInOutput = nullptr;
@@ -230,6 +390,10 @@ namespace tutti::als
                             continue;
                     }
                     auto copy = importTrack (*result.set, *u.element);
+                    if (copy->hasTagName ("GroupTrack") && copy->getIntAttribute ("Id") != u.element->getIntAttribute ("Id"))
+                        renamedGroups[u.element->getIntAttribute ("Id")] = copy->getIntAttribute ("Id");
+                    if (auto it = renamedGroups.find (groupOf (*copy)); it != renamedGroups.end())
+                        setGroupOf (*copy, it->second);
                     auto* raw = copy.release();
                     if (previousInOutput != nullptr)
                         outTracks->insertChildElement (raw, indexOf (*outTracks, previousInOutput) + 1);
@@ -255,7 +419,11 @@ namespace tutti::als
 
             if (take)
             {
-                auto copy = importTrack (*result.set, *u.element);
+                auto copy = importTrack (*result.set, *u.element, s->second);
+                if (copy->hasTagName ("GroupTrack") && copy->getIntAttribute ("Id") != u.element->getIntAttribute ("Id"))
+                    renamedGroups[u.element->getIntAttribute ("Id")] = copy->getIntAttribute ("Id");
+                if (auto it = renamedGroups.find (groupOf (*copy)); it != renamedGroups.end())
+                    setGroupOf (*copy, it->second);
                 auto* parent = isMaster ? outSet : outTracks;
                 const int index = indexOf (*parent, s->second);
                 parent->removeChildElement (s->second, true);
@@ -285,6 +453,20 @@ namespace tutti::als
             outTracks->removeChildElement (s->second, true);
             s->second = nullptr;
         }
+
+        // Live won't open a Set with an empty or broken group: fix those before mapping paths.
+        // (Elements removed here are only ever empty groups, so nothing below points at them.)
+        std::set<juce::XmlElement*> before;
+        for (auto* e : outTracks->getChildIterator())
+            before.insert (e);
+        if (const int fixed = repairGroups (*result.set); fixed > 0)
+            result.repairs = fixed;
+        std::set<juce::XmlElement*> after;
+        for (auto* e : outTracks->getChildIterator())
+            after.insert (e);
+        for (auto& [id, element] : oursById)
+            if (element != nullptr && after.count (element) == 0 && before.count (element) != 0)
+                element = nullptr;
 
         // The merged structure map and note orders, from whichever side each track came from.
         auto theirsPath = [&] (const std::string& id) {

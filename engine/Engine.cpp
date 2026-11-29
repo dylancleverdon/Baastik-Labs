@@ -1648,6 +1648,8 @@ namespace tutti
             return;
         }
         checkPlugins (*set);
+        Json joinMap = field (joinSnapshot, "map");
+        repairForLive (*set, joinMap);
         const auto song = str (joinSnapshot, "song", "Song");
         auto folder = workspaceFor (song);
         makeLiveProject (folder);
@@ -1673,7 +1675,7 @@ namespace tutti
         }
         currentSong = target;
         currentSongName = song;
-        currentMap = field (joinSnapshot, "map");
+        currentMap = joinMap;
         currentNotes = field (joinSnapshot, "notes");
         currentSnapshot = latestSnapshot = str (joinSnapshot, "id");
         songStamp = ignoreStamp = currentSong.getSize() ^ (currentSong.getLastModificationTime().toMilliseconds() << 8);

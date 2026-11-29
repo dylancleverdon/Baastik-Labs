@@ -33,6 +33,7 @@ namespace tutti::als
         std::vector<std::string> fromTheirs;  // track ids taken from the new save
         std::vector<std::string> conflicts;   // changed on both sides
         std::string error;
+        int repairs = 0;                      // broken track groups fixed (see repairGroups)
         bool ok() const { return set != nullptr; }
     };
 
@@ -47,7 +48,18 @@ namespace tutti::als
 
     // Copies a track from another Set into this one, renumbering its automation/modulation
     // target ids (and the pointers to them) so they don't collide with ids already in `set`.
-    std::unique_ptr<juce::XmlElement> importTrack (juce::XmlElement& set, const juce::XmlElement& track);
+    // `replacing` is the track it takes the place of: its id isn't a clash (group members point
+    // at it).
+    std::unique_ptr<juce::XmlElement> importTrack (juce::XmlElement& set, const juce::XmlElement& track,
+                                                   const juce::XmlElement* replacing = nullptr);
+
+    // Makes the track groups in a Set valid for Live, which refuses to open a Set with an empty
+    // group ("corrupt... Empty track group"): members that point at a group that isn't there
+    // leave it, each group's members follow it, and groups left with no members are removed.
+    // Returns how many things it fixed.
+    int repairGroups (juce::XmlElement& set);
+    // The same, also moving the structure map's track paths to where those tracks ended up.
+    int repairGroups (juce::XmlElement& set, Json& map);
 
     // Carries this computer's personal state (solo, arm, monitoring, view...) from `mine` into
     // a snapshot before it's opened here, for tracks with the same id. Best effort.

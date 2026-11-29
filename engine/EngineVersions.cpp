@@ -334,6 +334,14 @@ namespace tutti
         return set;
     }
 
+    void Engine::repairForLive (juce::XmlElement& set, Json& map)
+    {
+        // Live refuses a Set with a broken track group ("corrupt... Empty track group") and opens
+        // an empty one instead. Earlier Tuttis could write those; fix them before Live sees them.
+        if (const int fixed = als::repairGroups (set, map); fixed > 0)
+            log ("repaired " + std::to_string (fixed) + " broken track group(s) so Live can open the song");
+    }
+
     void Engine::reloadInto (const Json& meta)
     {
         if (! contentStore.has (str (meta, "als")))
@@ -364,8 +372,10 @@ namespace tutti
             return;
         }
         checkPlugins (*set);
+        Json map = field (meta, "map");
+        repairForLive (*set, map);
         if (auto mine = als::load (currentSong, error))
-            als::keepPersonalState (*set, field (meta, "map"), *mine, currentMap);
+            als::keepPersonalState (*set, map, *mine, currentMap);
 
         // Live won't reload a file it already has open, so alternate between two names.
         auto target = alternateSong (currentSong);
@@ -375,7 +385,7 @@ namespace tutti
             return;
         }
         currentSong = target;
-        currentMap = field (meta, "map");
+        currentMap = map;
         currentNotes = field (meta, "notes");
         currentSnapshot = str (meta, "id");
         songStamp = ignoreStamp = fileStamp (target);
@@ -563,6 +573,8 @@ namespace tutti
             notice ("Couldn't open that version: " + error.toStdString());
             return;
         }
+        Json map = field (*meta, "map");
+        repairForLive (*set, map);
         auto file = folder.getChildFile (juce::File::createLegalFileName (juce::String (currentSongName) + " - "
                                                                           + friendlyTime (str (*meta, "at")).replace (":", ".")) + ".als");
         als::save (*set, file);

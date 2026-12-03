@@ -65,6 +65,7 @@ import com.baastiklabs.pickless.camera.ingredientsSection
 import com.baastiklabs.pickless.camera.rememberCameraPermission
 import com.baastiklabs.pickless.camera.vibrate
 import com.baastiklabs.pickless.core.analysis.ProductInput
+import com.baastiklabs.pickless.core.generic.GenericFood
 import com.baastiklabs.pickless.core.analysis.Verdict
 import com.baastiklabs.pickless.core.barcode.Gtin
 import com.baastiklabs.pickless.core.kb.EntryKind
@@ -94,6 +95,9 @@ fun CheckScreen(at: Long? = null) {
     var recent by remember { mutableStateOf<List<RecentRef>>(emptyList()) }
     var online by remember { mutableStateOf<List<ProductInput>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
+    var usda by remember { mutableStateOf<List<GenericFood>>(emptyList()) }
+    var usdaAll by rememberSaveable(query) { mutableStateOf(false) }
+    var favNames by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     LaunchedEffect(Unit) { recent = c.db.food().recentRefs(12) }
     LaunchedEffect(query) {
         online = emptyList()
@@ -104,6 +108,16 @@ fun CheckScreen(at: Long? = null) {
         searching = false
     }
     val kbHits = remember(query) { if (query.isBlank()) emptyList() else c.kb.search(query, 20) }
+    LaunchedEffect(query) {
+        val q = query.trim()
+        if (q.length < 2) { usda = emptyList(); return@LaunchedEffect }
+        delay(180)
+        usda = runCatching { c.repo.searchGeneric(q, kbHits.map { it.entry.id }.toSet()) }.getOrDefault(emptyList())
+    }
+    LaunchedEffect(Unit) { runCatching { c.repo.generic() } } // read USDA's list while you start typing
+    LaunchedEffect(prefs?.favorites) {
+        favNames = (prefs?.favorites ?: emptySet()).filter { it.startsWith("usda:") }.associateWith { c.repo.genericName(it) ?: "A USDA food" }
+    }
 
     fun openProduct(p: ProductInput) = scope.launch {
         val key = p.code?.let { Gtin.key(it) } ?: "name:${UUID.randomUUID()}"
@@ -138,6 +152,7 @@ fun CheckScreen(at: Long? = null) {
             items(custom.filter { it.favorite }, key = { "custom${it.id}" }) { cf -> Row1(cf.name, "Your meal") { open("custom:${cf.id}") } }
             items(favProducts, key = { "fp${it.key}" }) { p -> Row1(p.name, "Product", star = true) { open("product:${p.key}") } }
             items(favRefs.filter { it.startsWith("food:") }.toList(), key = { "ff$it" }) { ref -> Row1(c.kb[ref.removePrefix("food:")]?.name ?: ref, "Food", star = true) { open(ref) } }
+            items(favRefs.filter { it.startsWith("usda:") }.toList(), key = { "fu$it" }) { ref -> Row1(favNames[ref] ?: "…", "Food (USDA)", star = true) { open(ref) } }
             if (recent.isNotEmpty()) item { SectionTitle("Recent") }
             items(recent, key = { "r${it.ref}" }) { r -> Row1(r.name, refKind(r.ref)) { open(r.ref) } }
             item { Hint("Tip: \"soy milk\" shows both kinds, because whole-bean and soy-protein soy milk score very differently.", Modifier.padding(top = 12.dp)) }
@@ -149,6 +164,13 @@ fun CheckScreen(at: Long? = null) {
             val mine = custom.filter { it.name.contains(query.trim(), ignoreCase = true) }
             if (mine.isNotEmpty()) item { SectionTitle("Your meals") }
             items(mine, key = { "m${it.id}" }) { cf -> Row1(cf.name, "Your meal") { open("custom:${cf.id}") } }
+            if (usda.isNotEmpty()) item { SectionTitle("More foods (USDA)") }
+            items(if (usdaAll) usda else usda.take(6), key = { "u${it.id}" }) { f ->
+                Row1(f.name, if (f.isRecipe) "As eaten · ${f.category.lowercase()}" else "USDA · ${f.category.lowercase()}") { open(f.ref) }
+            }
+            if (usda.size > 6 && !usdaAll) item {
+                TextButton(onClick = { usdaAll = true }) { Text("Show ${usda.size - 6} more") }
+            }
             item {
                 SectionTitle("Products") { if (searching) CircularProgressIndicator(Modifier.padding(4.dp).width(18.dp).height(18.dp), strokeWidth = 2.dp) }
                 if (!searching && online.isEmpty() && query.trim().length >= 3) Hint("No products found online (or you're offline).")
@@ -165,7 +187,7 @@ fun CheckScreen(at: Long? = null) {
     }
 }
 
-private fun refKind(ref: String) = when (ref.substringBefore(':')) { "product" -> "Product"; "custom" -> "Your meal"; "guess" -> "Typed"; else -> "Food" }
+private fun refKind(ref: String) = when (ref.substringBefore(':')) { "product" -> "Product"; "custom" -> "Your meal"; "guess" -> "Typed"; "usda" -> "Food (USDA)"; else -> "Food" }
 
 @Composable
 private fun Row1(title: String, subtitle: String, star: Boolean = false, onClick: () -> Unit) {

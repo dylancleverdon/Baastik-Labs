@@ -5,6 +5,9 @@ import com.baastiklabs.pickless.core.fodmap.FodmapLevel
 import com.baastiklabs.pickless.core.fodmap.FodmapLimit
 import com.baastiklabs.pickless.core.fodmap.FodmapProfile
 import com.baastiklabs.pickless.core.fodmap.FodmapScore
+import com.baastiklabs.pickless.core.generic.GenericFood
+import com.baastiklabs.pickless.core.generic.IngredientMapper
+import com.baastiklabs.pickless.core.generic.UsdaIngredient
 import com.baastiklabs.pickless.core.kb.AvoidItem
 import com.baastiklabs.pickless.core.kb.AvoidStatus
 import com.baastiklabs.pickless.core.kb.Categories
@@ -19,6 +22,7 @@ import com.baastiklabs.pickless.core.label.IngredientParser
 import com.baastiklabs.pickless.core.label.ParsedLabel
 import com.baastiklabs.pickless.core.text.TextNorm
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /** A correction to a food's FODMAP numbers: the user's own, or one found by a web lookup. */
 data class FodmapCorrection(val limits: List<FodmapLimit>, val source: FodmapSource, val note: String? = null)
@@ -37,7 +41,8 @@ class Analyzer(val kb: KnowledgeBase) {
         val corrections: Map<String, FodmapCorrection> = emptyMap(),
     )
 
-    private class TagSource(val tags: Set<String>, val text: String, val entry: FoodEntry?, val minor: Boolean = false)
+    /** Where a tag came from; [why] replaces the usual explanation. */
+    private class TagSource(val tags: Set<String>, val text: String, val entry: FoodEntry?, val minor: Boolean = false, val why: String? = null)
 
     // ---------------------------------------------------------------- typed foods and dishes
 
@@ -98,6 +103,165 @@ class Analyzer(val kb: KnowledgeBase) {
         return finish(query.trim(), "Educated guess", emptyList(), profile, Portion("serving", 100.0), listOf(Portion("serving", 100.0)),
             FodmapSource.GUESS, Confidence.LOW, listOf("Pickless doesn't know this food. Guessing because $why."),
             Features(fodmapPerGram = profile.rates.mapKeys { it.key.id }.mapValues { it.value.unitsPerGram }), emptyList(), emptyList(), null, ctx)
+    }
+
+    // ---------------------------------------------------------------- USDA foods
+
+    /**
+     * A food from USDA's lists. Its FODMAP estimate is built from its typical US recipe: each
+     * ingredient Pickless recognizes brings the knowledge base's thresholds (weighted by how much of
+     * the food it is), the rest are rated from USDA's measured lactose and fructose or, failing that,
+     * from what their food group is usually like. Avoid-list tags come from the same ingredients plus
+     * the food's name ("fried", "spicy").
+     */
+    fun analyzeGeneric(food: GenericFood, mapper: IngredientMapper, ctx: Context): Analysis {
+        val parts = food.recipe.sortedByDescending { it.grams }
+        val total = parts.sumOf { it.grams }.coerceAtLeast(1e-9)
+        val profileParts = ArrayList<Pair<FodmapProfile, Double>>()
+        val sources = ArrayList<TagSource>()
+        val described = ArrayList<MatchedIngredient>()
+        val ingredientIds = LinkedHashSet<String>()
+        val unknown = ArrayList<String>()
+        val estimatedFrom = LinkedHashSet<String>()
+        var certain = 0.0
+        var weighed = 0.0
+        // Recipes that don't say which fat ("fried egg, NS as to fat") use USDA's mix of butter,
+        // margarine and oil, so the butter is only a maybe.
+        val margarine = { ing: UsdaIngredient -> ing.description.startsWith("Margarine") }
+        val fatBlend = food.isRecipe && parts.any { margarine(it.ingredient) } &&
+            parts.any { mapper.map(it.ingredient, inRecipe = true).main?.id == "butter" }
+        for (part in parts) {
+            val ing = part.ingredient
+            val share = part.grams / total
+            val m = mapper.map(ing, inRecipe = food.isRecipe)
+            val blended = fatBlend && (margarine(ing) || m.main?.id == "butter")
+            val label = if (food.isRecipe) "${m.label ?: ing.shortName} (${percent(share)})" else ing.description
+            val minor = food.isRecipe && share < 0.02
+            val main = m.main
+            val water = main?.id == "water" || ing.description.startsWith("Water")
+            if (main != null) {
+                val tagsOf = { e: FoodEntry -> if (blended) (if (e.id == "butter") setOf("maybe-dairy") else emptySet()) else kb.allTags(e) }
+                for ((e, w) in m.parts) {
+                    profileParts += kb.profile(e) to share * w
+                    sources += TagSource(tagsOf(e), label, e, minor, if (blended) "USDA's recipe doesn't say if the fat is butter, margarine or oil" else null)
+                    (listOf(e.id) + kb.componentIds(e)).forEach { id -> kb.lineage(id).forEach { ingredientIds += it.id } }
+                }
+                described += describe(main, label, 0, minor, ctx, m.parts.flatMap { tagsOf(it.first) }.toSet())
+                if (!water) { certain += share * m.how.certainty; weighed += share }
+            } else {
+                val est = estimate(ing)
+                if (est != null) {
+                    profileParts += est.first to share
+                    estimatedFrom += est.second
+                    described += MatchedIngredient(label, "usda:${ing.code}", "estimated from ${est.second}", emptyList(), emptyList(), est.first.rates.keys.toList(), 0, minor)
+                } else {
+                    unknown += ing.shortName
+                    described += MatchedIngredient(label, null, null, emptyList(), emptyList(), emptyList(), 0, minor)
+                }
+                if (!water) { certain += share * (if (est != null) 0.5 else 0.0); weighed += share }
+            }
+        }
+        // USDA's food groups mix fried and baked foods ("Doughnuts, sweet rolls, pastries"), so only the name counts.
+        sources += productLevelTags(ProductInput(name = food.name), TextNorm.words(food.name), null)
+        // A flavor named but not in the recipe ("Tortilla chips, cool ranch flavor"): flavorings vary, so it's a maybe.
+        val recipeTags = sources.flatMap { it.tags }.toSet()
+        val nameStems = TextNorm.stems(food.name)
+        for (hit in kb.matchAliases(nameStems)) {
+            if (nameStems.getOrNull(hit.end) == "of") continue // "cream of wheat"
+            for ((hard, maybe) in listOf("dairy" to "maybe-dairy", "soy" to "maybe-soy")) {
+                if (hard in hit.entry.tags && hard !in recipeTags && maybe !in recipeTags) {
+                    sources += TagSource(setOf(maybe), "\"${hit.alias}\" in the name", null)
+                }
+            }
+        }
+
+        val correction = ctx.corrections["usda:${food.id}"]
+        val profile = correction?.let { FodmapProfile.ofLimits("usda:${food.id}", food.name, it.limits) } ?: FodmapProfile.combine(profileParts)
+        val matched = described.any { it.entryId != null }
+        val source = correction?.source ?: when {
+            food.isRecipe -> FodmapSource.ESTIMATED
+            estimatedFrom.isNotEmpty() -> FodmapSource.ESTIMATED
+            matched -> FodmapSource.KNOWN
+            else -> FodmapSource.NONE
+        }
+        val certainty = if (weighed <= 1e-9) 1.0 else certain / weighed
+        val confidence = when {
+            !matched -> Confidence.LOW
+            certainty >= 0.85 -> Confidence.HIGH
+            certainty >= 0.6 -> Confidence.MEDIUM
+            else -> Confidence.LOW
+        }
+        val fullText = TextNorm.normalize((listOf(food.name) + parts.map { it.ingredient.description }).joinToString(" "))
+        val findings = evaluate(ctx.avoid, sources, emptyList(), emptyList(), emptyList(), emptyList(), fullText)
+        val notes = mutableListOf<String>()
+        if (food.isRecipe) notes += "Estimated from USDA's typical US recipe. Homemade and restaurant versions vary."
+        else parts.firstOrNull()?.let { mapper.map(it.ingredient, food.isRecipe).main }?.let { e ->
+            if (!e.name.equals(food.name, ignoreCase = true)) notes += "Rated as ${e.name.lowercase()}."
+        }
+        if (estimatedFrom.isNotEmpty()) notes += "Partly estimated from ${estimatedFrom.joinToString(" and ")}: USDA doesn't measure fructans, GOS or polyols."
+        if (unknown.isNotEmpty()) notes += "Couldn't rate: ${unknown.take(5).joinToString()}${if (unknown.size > 5) "…" else ""}."
+        // A single food Pickless knows by name ("Bananas, raw") counts as that food for the detective.
+        val identity = if (food.isRecipe) null else parts.firstOrNull()?.let { mapper.map(it.ingredient) }
+            ?.takeIf { it.how == IngredientMapper.How.NAME || it.how == IngredientMapper.How.CHECKED }?.main
+        val features = Features(
+            foods = setOfNotNull(identity?.id),
+            ingredients = ingredientIds,
+            tags = sources.flatMap { it.tags }.toSet(),
+            fodmapPerGram = profile.rates.mapKeys { it.key.id }.mapValues { it.value.unitsPerGram },
+        )
+        val usable = food.portions.filter { it.grams in 5.0..1500.0 }
+        val portion = usable.firstOrNull { it.grams in 20.0..450.0 } ?: usable.firstOrNull() ?: Portion("100 g", 100.0)
+        val portions = (listOf(portion) + usable.filter { it != portion }.take(2) + Portion("100 g", 100.0)).distinctBy { it.name }
+        val subtitle = if (food.isRecipe) "US recipe · ${food.category}" else food.category
+        return finish(food.name, subtitle, findings, profile, portion, portions, source, confidence, notes, features, described, unknown, null, ctx)
+    }
+
+    /**
+     * FODMAP for a USDA ingredient Pickless doesn't recognize, per gram: lactose and excess fructose
+     * from USDA's measurements, else a cautious rating from its food group. Null when nothing is known.
+     */
+    private fun estimate(ing: UsdaIngredient): Pair<FodmapProfile, String>? {
+        val rates = HashMap<FodmapGroup, FodmapProfile.Rate>()
+        val drivers = HashMap<FodmapGroup, List<FodmapProfile.Driver>>()
+        fun put(g: FodmapGroup, perGram: Double, moderateAt: Double) {
+            rates[g] = FodmapProfile.Rate(perGram, moderateAt)
+            drivers[g] = listOf(FodmapProfile.Driver("usda:${ing.code}", ing.shortName, perGram))
+        }
+        val measured = ing.lactose != null || (ing.fructose != null && ing.glucose != null)
+        ing.lactose?.takeIf { it >= 0.1 }?.let { put(FodmapGroup.LACTOSE, it / 100.0 / LACTOSE_CUTOFF_G, 3.0) }
+        val excess = if (ing.fructose != null && ing.glucose != null) ing.fructose - ing.glucose else 0.0
+        if (excess >= 0.2) put(FodmapGroup.FRUCTOSE, excess / 100.0 / EXCESS_FRUCTOSE_CUTOFF_G, 2.0)
+        val prior = groupPrior(ing)
+        prior?.first?.forEach { l -> if (l.group !in rates) put(l.group, 1.0 / l.lowGrams, l.moderateGrams / l.lowGrams) }
+        return when {
+            prior != null -> FodmapProfile(rates, drivers) to (if (measured) "its measured sugars and ${prior.second}" else prior.second)
+            measured -> FodmapProfile(rates, drivers) to "its measured sugars"
+            else -> null
+        }
+    }
+
+    /** What an unrecognized ingredient is usually like, from its USDA food group. */
+    private fun groupPrior(ing: UsdaIngredient): Pair<List<FodmapLimit>, String>? {
+        val d = TextNorm.normalize(ing.description)
+        val words = d.split(' ').toSet()
+        val wheaty = listOf("wheat", "bran", "rye", "barley", "bulgur", "couscous", "semolina", "spelt", "farro", "durum", "pasta", "noodle", "macaroni", "spaghetti", "pretzel", "cracker", "bread", "bun", "roll", "croissant", "biscuit")
+            .any { w -> d.contains(w) } && listOf("gluten free", "rice", "corn", "potato").none { d.contains(it) }
+        return when (ing.category) {
+            "Legumes and Legume Products" -> listOf(FodmapLimit(FodmapGroup.GOS, 30.0, 60.0)) to "a typical bean dish"
+            "Baked Products", "Breakfast Cereals" -> if (words.contains("gluten") && words.contains("free")) null
+                else listOf(FodmapLimit(FodmapGroup.FRUCTANS, 30.0, 60.0)) to "typical wheat-based baking"
+            "Cereal Grains and Pasta", "Snacks" -> if (wheaty) listOf(FodmapLimit(FodmapGroup.FRUCTANS, 30.0, 60.0)) to "typical wheat products" else null
+            "Nut and Seed Products" -> listOf(FodmapLimit(FodmapGroup.GOS, 20.0, 40.0)) to "typical nuts"
+            "Fruits and Fruit Juices" -> if (ing.fructose == null) listOf(FodmapLimit(FodmapGroup.FRUCTOSE, 80.0, 160.0)) to "a typical fruit" else null
+            "Sweets" -> if (d.contains("sugar free") || d.contains("sugarless") || d.contains("dietetic")) listOf(FodmapLimit(FodmapGroup.SORBITOL, 1.0, 3.0)) to "typical sugar-free sweets" else null
+            else -> null
+        }
+    }
+
+    private fun percent(share: Double): String = when {
+        share >= 0.095 -> "${(share * 100).roundToInt()}%"
+        share >= 0.01 -> "${"%.1f".format(share * 100).removeSuffix(".0")}%"
+        else -> "<1%"
     }
 
     // ---------------------------------------------------------------- products
@@ -423,6 +587,9 @@ class Analyzer(val kb: KnowledgeBase) {
 
     private val hotExceptions = listOf("hot dog", "hot dogs", "hot chocolate", "hot cocoa", "hot cereal", "hot pocket", "hot pockets", "hot fudge", "hot cross", "hot tea", "hot water", "hot cakes", "hotcakes")
     private val spicyWords = setOf("spicy", "fiery", "flamin", "flaming", "jalapeno", "habanero", "chipotle", "sriracha", "buffalo", "nashville", "inferno", "diablo", "picante", "scorpion", "reaper", "ghost", "harissa", "gochujang", "kimchi", "szechuan", "sichuan", "vindaloo", "hellfire", "blazin", "firecracker")
+    private val deepWords = setOf("battered", "breaded", "coated", "tempura", "floured", "crispy", "crunchy", "deep", "fritter", "fritters", "chips", "fries", "french", "donut", "doughnut", "skins", "rinds")
+    private val panFriedFoods = setOf("egg", "eggs", "omelet", "omelette", "rice", "bacon", "ham", "sausage", "steak", "liver", "onions", "mushrooms", "vegetables", "tofu", "noodles", "plantain", "plantains", "potatoes", "cabbage", "peppers", "spinach", "zucchini")
+    private val sweetChips = setOf("chocolate", "choc", "butterscotch", "carob", "mint", "toffee", "semisweet", "caramel", "peanut", "cinnamon", "baking")
     private val friedWords = setOf("fried", "chips", "chip", "crisps", "fries", "donut", "donuts", "doughnut", "doughnuts", "tempura", "battered", "churro", "churros", "fritter", "fritters", "tots", "rinds", "chicharrones", "funnel")
 
     private fun productLevelTags(p: ProductInput, words: List<String>, identity: FoodEntry?): List<TagSource> {
@@ -431,9 +598,14 @@ class Analyzer(val kb: KnowledgeBase) {
         val baked = words.any { it == "baked" || it == "popped" || it == "oven" } || text.contains("air fried")
         val cats = p.categories.map { it.lowercase() }
         val friedCategory = cats.firstOrNull { c -> listOf("chips", "crisps", "fries", "doughnut", "fried", "pork-rinds", "onion-rings").any { c.contains(it) } }
-        val friedWord = words.firstOrNull { it in friedWords }
+        // "Chocolate chip" cookies aren't fried.
+        val friedWord = words.withIndex().firstOrNull { (i, w) -> w in friedWords && !(w.startsWith("chip") && words.getOrNull(i - 1) in sweetChips) }?.value
+        // Pan-frying (stir-fried, fried eggs, fried rice) is the lighter kind; battered or deep-fried isn't.
+        val deep = words.any { it in deepWords } || text.contains("deep fried")
+        val panFried = friedWord == "fried" && !deep && (Regex("\\b(stir|pan) fried\\b").containsMatchIn(text) || words.any { it in panFriedFoods })
         when {
             baked -> if (friedCategory != null || friedWord != null) out += TagSource(setOf("fried-light"), "\"${if (text.contains("air fried")) "air fried" else "baked"}\" in the name", null)
+            panFried -> out += TagSource(setOf("fried-light"), "\"fried\" in the name (pan-fried)", null)
             friedWord != null && identity?.tags?.contains("fried") != true -> out += TagSource(setOf("fried"), "\"$friedWord\" in the name", null)
             friedCategory != null -> out += TagSource(setOf("fried"), "category: ${friedCategory.substringAfter(':').replace('-', ' ')}", null)
         }
@@ -521,6 +693,7 @@ class Analyzer(val kb: KnowledgeBase) {
     }
 
     private fun reason(s: TagSource, categoryId: String, tag: String): String {
+        s.why?.let { return it }
         val e = s.entry
         val what = e?.name?.lowercase() ?: return when (tag) {
             "fried" -> "this looks like fried food"
@@ -528,6 +701,8 @@ class Analyzer(val kb: KnowledgeBase) {
             "maybe-fried" -> "probably fried"
             "spicy" -> "sold as spicy"
             "spicy-mild" -> "may be a little spicy"
+            "maybe-dairy" -> "may contain milk"
+            "maybe-soy" -> "may contain soy"
             else -> tag
         }
         val cat = Categories.byId(categoryId)?.label?.lowercase() ?: categoryId
@@ -601,6 +776,14 @@ class Analyzer(val kb: KnowledgeBase) {
     }
 
     companion object {
+        /** Lactose that still counts as low in one sitting (published cutoff, Varney et al. 2017). */
+        const val LACTOSE_CUTOFF_G = 1.0
+        /**
+         * Fructose in excess of glucose that still counts as low in one sitting, calibrated so measured
+         * sugars land where the knowledge base's fruit thresholds are (see GenericFoodsTest).
+         */
+        const val EXCESS_FRUCTOSE_CUTOFF_G = 0.6
+
         fun fmt(v: Double): String = if (v == Math.floor(v)) v.toInt().toString() else String.format("%.1f", v)
         fun portionText(p: Portion): String = when (p.name) {
             "serving" -> "1 serving (${fmt(p.grams)} g)"

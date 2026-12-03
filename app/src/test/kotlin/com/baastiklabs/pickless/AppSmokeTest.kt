@@ -129,6 +129,21 @@ class AppSmokeTest {
         }
     }
 
+    @Test fun findAUsdaFood() {
+        onboarded()
+        ActivityScenario.launch(MainActivity::class.java).also { scenario = it }.use {
+            waitText("Log BM")
+            compose.onNodeWithText("Check").performClick()
+            compose.onNodeWithText("Type a food, dish or product").performTextInput("fried egg")
+            waitText("More foods (USDA)")
+            shot("04b-search-usda")
+            compose.onAllNodesWithText("Egg, whole, fried", substring = true).onFirst().performClick()
+            waitText("US recipe")
+            shot("05b-result-usda")
+            compose.onNodeWithText("Log it").assertExists()
+        }
+    }
+
     @Test fun logABadBmAndSeeWhy() {
         onboarded()
         ActivityScenario.launch(MainActivity::class.java).also { scenario = it }.use {

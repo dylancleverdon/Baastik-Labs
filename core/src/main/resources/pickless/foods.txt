@@ -477,7 +477,8 @@ breakfast-burrito|D|dish|Breakfast burrito|breakfast burrito,breakfast wrap|-|-|
 breakfast-sandwich|D|dish|Breakfast sandwich|breakfast sandwich,egg mcmuffin,mcmuffin,bacon egg and cheese,egg sandwich,sausage biscuit,croissant sandwich|-|-|-|each=150|english-muffin:57;eggs:50;cheese-processed:20;bacon:10;butter:5
 eggs-and-bacon|D|dish|Eggs and bacon|eggs and bacon,bacon and eggs,eggs bacon and toast,full breakfast,big breakfast,eggs and toast|-|fried-light|-|serving=200|eggs:100;bacon:25;bread-white:30;butter:5
 omelette|D|dish|Omelette|omelette,omelet,cheese omelette,veggie omelette,western omelette,frittata,quiche,scramble,egg scramble|-|-|-|each=180|eggs:120;cheese:20;butter:5;bell-pepper:15;onion:10;mushrooms:10
-biscuits-gravy|D|dish|Biscuits and gravy|biscuits and gravy,biscuit and gravy,biscuits|-|-|-|serving=300|wheat-flour:70;buttermilk:40;butter:25;sausage:50;milk:80
+biscuits-gravy|D|dish|Biscuits and gravy|biscuits and gravy,biscuit and gravy|-|-|-|serving=300|wheat-flour:70;buttermilk:40;butter:25;sausage:50;milk:80
+biscuit|D|grain|Biscuit (Southern-style)|biscuit,biscuits,buttermilk biscuit,buttermilk biscuits,southern biscuit,drop biscuits|-|-|-|each=60|wheat-flour:30;buttermilk:18;butter:9;leavening:2
 bagel-cream-cheese|D|dish|Bagel with cream cheese|bagel with cream cheese,bagel and cream cheese,bagel and lox|-|-|-|each=130|bagel:100;cream-cheese:30
 avocado-toast|D|dish|Avocado toast|avocado toast|-|-|-|each=150|sourdough:50;avocado:50;oils:5;red-pepper-flakes:0.5;salt:1
 yogurt-parfait|D|dish|Yogurt parfait / bowl|yogurt parfait,parfait,yogurt bowl,acai bowl,smoothie bowl|-|-|-|bowl=300|yogurt:170;granola:40;strawberries:40;blueberries:30;honey:10

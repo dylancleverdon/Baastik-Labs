@@ -1,6 +1,11 @@
 # Pickless "What's new" notes, newest first. Each "## id" starts one update's notes; ids must be unique
 # and should never change once shipped. One line per change, written for the person using the app.
 
+## 2026-12-03-usda
+About 10,000 more foods from USDA, as Americans eat them: look under "More foods (USDA)" when you search.
+Each gets an avoid-list check and a FODMAP estimate from its typical recipe, and logs like any other food.
+If a USDA recipe doesn't say which fat it uses, its butter shows as "possibly dairy".
+
 ## 2026-12-03-edit
 Edit or delete anything you've logged: tap it on Today or on any day in History. Every delete has Undo.
 Use the arrows next to the date on Today to look back at earlier days, fix them, or add what you forgot.

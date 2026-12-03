@@ -40,6 +40,15 @@ jobs:
       - name: Core tests (knowledge base, analyzer, detective, coach)
         run: ./gradlew --no-daemon :core:test
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: USDA food list builder tests
+        run: |
+          pip install pytest
+          python -m pytest tools/generic-foods -q
+
       - name: App tests (Robolectric, with screenshots)
         run: ./gradlew --no-daemon :app:testDebugUnitTest
 

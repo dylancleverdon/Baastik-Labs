@@ -21,6 +21,7 @@ lives only on the `pickless` branch.
 ./gradlew :app:testDebugUnitTest     # app tests (Robolectric)
 ./gradlew :app:assembleRelease       # signed APK in app/build/outputs/apk/release/
 python3 -m pytest tools/usda-pack -q # the USDA product pack builder
+python3 -m pytest tools/generic-foods -q # the bundled USDA generic food list builder
 ```
 - Needs JDK 17+ and the Android SDK (platform 36, build-tools 36). Put `sdk.dir=...` in `local.properties`.
 - `settings.gradle.kts` resolves Maven Central through Google's mirror first: plain Maven Central
@@ -37,11 +38,20 @@ python3 -m pytest tools/usda-pack -q # the USDA product pack builder
   - `detective/` finds triggers from the diary (Bayesian, with false-discovery control and untangling).
     `DetectiveTest` checks it against simulated diaries with planted triggers and with none: keep both passing.
   - `coach/` reintroduction tests; `update/` manifest rules; `lookup/` Open Food Facts, Brave, barcodes.
+  - `generic/` ~10,000 USDA foods bundled as `resources/pickless/usda.txt.gz` (FNDDS foods "as eaten" with
+    their recipes, plus SR Legacy single foods). `IngredientMapper` matches USDA ingredients to the knowledge
+    base by name; `resources/pickless/usda-map.txt` holds hand-checked matches for the most-used ones.
+    `Analyzer.analyzeGeneric` rates a food from its recipe (knowledge-base thresholds, else USDA's measured
+    fructose/glucose/lactose, else a cautious food-group prior). `GenericReport` (run with
+    `PICKLESS_REPORT=1`) writes `core/build/generic-report.txt` for reviewing matches; `GenericFoodsTest`
+    guards coverage, sample verdicts and the sugar cutoffs' agreement with the knowledge base.
 - `app/` is the Android app (Kotlin, Jetpack Compose, Room). No allocation-heavy work on the main thread;
   network calls only to Open Food Facts, this repo's releases, Brave (only with the owner's key, capped
   monthly) and the suggestion sheet's Apps Script.
 - `tools/usda-pack/` builds the offline US product pack from USDA FoodData Central (public domain),
   published by `.github/workflows/pickless-data.yml` to the `pickless-data` release.
+- `tools/generic-foods/build_generic.py` builds `usda.txt.gz` from pinned FoodData Central releases (checked
+  by SHA-256). It's generated: rebuild it rather than editing it, and keep usda-map.txt's codes valid.
 - `suggestions/` holds the suggestion box's Apps Script (`Code.gs`) for the owner's
   "elimination diet app suggestion sheet".
 

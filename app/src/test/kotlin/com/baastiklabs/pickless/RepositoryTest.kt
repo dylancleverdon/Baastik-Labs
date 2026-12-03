@@ -56,6 +56,25 @@ class RepositoryTest {
         assertEquals(Nicotine.MORE, d.nicotine)
     }
 
+    @Test fun usdaFoodsCanBeCheckedLoggedAndNamed() = runBlocking {
+        val repo = c.repo
+        val hits = repo.searchGeneric("cheese pizza", emptySet())
+        assertTrue(hits.isNotEmpty())
+        val ref = hits.first { it.name.startsWith("Pizza, cheese") }.ref
+        val a = repo.analyze(ref)!!
+        assertEquals(Verdict.AVOID, a.verdict)
+        assertTrue(a.subtitle!!.startsWith("US recipe"))
+        val id = repo.logFood(ref, a, a.portion.grams, a.portion.name, System.currentTimeMillis(), "dinner")
+        val logged = c.db.food().byId(id)!!
+        assertTrue(ref in repo.features(logged).foods)
+        assertTrue("ing:wheat-flour" in repo.features(logged).keys())
+        assertEquals(a.title, repo.labeler()("food:$ref"))
+        // A single food Pickless lists itself isn't repeated, but counts as that food when logged.
+        assertTrue(repo.searchGeneric("banana", setOf("banana")).none { it.name == "Bananas, raw" })
+        val banana = repo.analyze("usda:s9040")!!
+        assertTrue("banana" in banana.features.foods)
+    }
+
     @Test fun avoidListIsAppliedToAnalysis() = runBlocking {
         assertEquals(Verdict.AVOID, c.repo.analyze("food:latte")!!.verdict)
         assertEquals(Verdict.AVOID, c.repo.analyze("food:brussels-sprouts")!!.verdict)

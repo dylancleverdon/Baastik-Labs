@@ -168,7 +168,7 @@ fun ResultScreen(ref: String, addAt: Long? = null) {
                             Pill(when (f.level) { HitLevel.AVOID -> "Contains"; HitLevel.CAUTION -> "Possibly"; HitLevel.TRACE -> "May contain" }, fg, MaterialTheme.colorScheme.surface)
                         }
                         f.evidence.take(5).forEach { e ->
-                            Text("\"${e.text}\": ${e.reason}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
+                            Text("${if (e.text.startsWith("\"")) e.text else "\"${e.text}\""}: ${e.reason}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
                         }
                     }
                 }
@@ -185,7 +185,7 @@ fun ResultScreen(ref: String, addAt: Long? = null) {
                 FodmapGauge(at.personalScore ?: at.score)
                 Spacer(Modifier.height(8.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    a.portions.forEach { p -> FilterChip(selected = kotlin.math.abs(g - p.grams) < 0.5, onClick = { grams = p.grams }, label = { Text("${portionName(p)} · ${fmtG(p.grams)}") }) }
+                    a.portions.forEach { p -> FilterChip(selected = kotlin.math.abs(g - p.grams) < 0.5, onClick = { grams = p.grams }, label = { Text(if (p.name == "100 g") "100 g" else "${portionName(p)} · ${fmtG(p.grams)}") }) }
                 }
                 val base = a.portion.grams
                 Slider(value = (g / base).toFloat().coerceIn(0.1f, 3f), onValueChange = { grams = (it * base).toDouble() }, valueRange = 0.1f..3f)

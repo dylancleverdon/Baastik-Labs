@@ -509,7 +509,7 @@ fun PrivacyScreen() {
                 Text("A tool for your elimination diet: estimates and suspects, not diagnoses. FODMAP numbers are estimates from published research and dietitian guidance; the Monash University FODMAP app is the reference if you want the lab-tested figures. If gluten is on your list and celiac disease hasn't been ruled out, the test needs gluten in your diet: ask your doctor before going strict.", style = MaterialTheme.typography.bodyMedium)
             }
             TextButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/${BuildConfig.REPO}/tree/pickless"))) }) { Text("Source code") }
-            Hint("Product data from Open Food Facts (ODbL) and USDA FoodData Central (public domain).")
+            Hint("Product data from Open Food Facts (ODbL) and USDA FoodData Central (public domain). The \"More foods\" list and its recipes come from USDA FoodData Central (FNDDS and SR Legacy); Pickless works out the FODMAP estimates itself.")
         }
     }
 }

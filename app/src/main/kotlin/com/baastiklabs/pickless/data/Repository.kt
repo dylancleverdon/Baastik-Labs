@@ -22,6 +22,9 @@ import com.baastiklabs.pickless.core.fodmap.FodmapProfile
 import com.baastiklabs.pickless.core.fodmap.FodmapScore
 import com.baastiklabs.pickless.core.kb.Categories
 import com.baastiklabs.pickless.core.kb.KnowledgeBase
+import com.baastiklabs.pickless.core.generic.GenericFood
+import com.baastiklabs.pickless.core.generic.GenericFoods
+import com.baastiklabs.pickless.core.generic.IngredientMapper
 import com.baastiklabs.pickless.core.kb.Portion
 import com.baastiklabs.pickless.net.Products
 import com.baastiklabs.pickless.net.WebLookup
@@ -70,6 +73,24 @@ class Repository(
 ) {
     val analyzer = Analyzer(kb)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    /** USDA's 10,000 foods (bundled): read once, off the main thread, the first time they're needed. */
+    private val genericLoad = lazy { GenericFoods.load() to IngredientMapper.load(kb) }
+
+    suspend fun generic(): Pair<GenericFoods, IngredientMapper> = withContext(Dispatchers.Default) { genericLoad.value }
+
+    /**
+     * USDA foods matching [query]. Single foods Pickless already lists under its own name ([shown]:
+     * knowledge-base ids in the results above) are left out; "as eaten" recipes always stay.
+     */
+    suspend fun searchGeneric(query: String, shown: Set<String>, limit: Int = 30): List<GenericFood> = withContext(Dispatchers.Default) {
+        val (foods, mapper) = generic()
+        foods.search(query, limit + 15).filter { f ->
+            f.isRecipe || mapper.map(f.recipe.first().ingredient).let { m -> m.how == IngredientMapper.How.PARTIAL || m.main?.id !in shown }
+        }.take(limit)
+    }
+
+    suspend fun genericName(ref: String): String? = generic().first[ref.removePrefix("usda:")]?.name
     val zone: ZoneId get() = ZoneId.systemDefault()
 
     suspend fun context(): Analyzer.Context {
@@ -92,6 +113,7 @@ class Repository(
         val (kind, id) = ref.split(':', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
         when (kind) {
             "food" -> kb[id]?.let { analyzer.analyzeEntry(it, ctx) }
+            "usda" -> generic().let { (foods, mapper) -> foods[id]?.let { analyzer.analyzeGeneric(it, mapper, ctx) } }
             "product" -> db.products().get(id)?.let { analyzer.analyzeProduct(products.decode(it), ctx) }
             "custom" -> id.toLongOrNull()?.let { db.custom().get(it) }?.let { analyzeCustom(it, ctx) }
             "guess" -> analyzeGuess(id, ctx)
@@ -167,6 +189,7 @@ class Repository(
         val (kind, id) = ref.split(':', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
         return when (kind) {
             "food" -> kb[id]?.let { analyzer.analyzeEntry(it, ctx) }
+            "usda" -> generic().let { (foods, mapper) -> foods[id]?.let { analyzer.analyzeGeneric(it, mapper, ctx) } }
             "product" -> db.products().get(id)?.let { analyzer.analyzeProduct(products.decode(it), ctx) }
             "guess" -> analyzeGuess(id, ctx)
             else -> null
@@ -177,7 +200,7 @@ class Repository(
 
     suspend fun logFood(ref: String, a: Analysis, grams: Double, portionLabel: String, time: Long, meal: String, note: String? = null, challengeDose: Boolean = false): Long {
         val extraFood = when {
-            ref.startsWith("product:") || ref.startsWith("custom:") -> setOf(ref)
+            ref.startsWith("product:") || ref.startsWith("custom:") || ref.startsWith("usda:") -> setOf(ref)
             else -> emptySet()
         }
         val f = a.features.copy(foods = a.features.foods + extraFood, tags = a.features.tags - Tags.ignored)
@@ -237,6 +260,8 @@ class Repository(
         val products = db.products().allOnce().associate { it.key to it.name }
         val custom = db.custom().allOnce().associate { it.id.toString() to it.name }
         val avoid = settings.current().avoid.associate { it.key to it.label }
+        // USDA foods are named from the log rather than loading all 10,000 for a label.
+        val usda = db.food().allOnce().filter { it.ref.startsWith("usda:") }.associate { it.ref to it.name }
         return { key ->
             val prefix = key.substringBefore(':')
             val rest = key.substringAfter(':')
@@ -244,6 +269,7 @@ class Repository(
                 "food" -> when {
                     rest.startsWith("product:") -> products[rest.removePrefix("product:")] ?: "A product"
                     rest.startsWith("custom:") -> custom[rest.removePrefix("custom:")] ?: "A saved meal"
+                    rest.startsWith("usda:") -> usda[rest] ?: "A USDA food"
                     else -> kb[rest]?.name ?: rest
                 }
                 "ing" -> kb[rest]?.name ?: rest

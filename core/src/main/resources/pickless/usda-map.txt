@@ -1,0 +1,130 @@
+# Hand-checked matches from USDA FoodData Central ingredients (SR Legacy / Foundation codes) to the
+# knowledge base, for the most-used ingredients the name matcher gets wrong or only half right.
+#
+#   code|kb-id                      the ingredient is that food
+#   code|kb-id:0.7,kb-id:0.3        a mix (shares by weight; they're normalized to add up to 1)
+#   code|kb-id|Name                 also show the ingredient under that name
+#   ~code|...                       only where the ingredient is part of a USDA recipe
+#
+# Mixes are typical US products (from their ingredient lists), not any one brand.
+
+# ---- Fats ----
+~4044|oils|Vegetable oil            # USDA recipes record any "vegetable oil" as soybean oil; refined oil carries no soy protein
+4613|vegetable-oil                  # margarine-like spread
+4694|vegetable-oil
+
+# ---- Breads, buns, tortillas ----
+18350|bread-white                   # hamburger / hot dog buns
+18351|bread-whole-wheat             # mixed-grain buns
+28312|bread-whole-wheat
+28313|bread-whole-wheat
+28321|bread-white
+18967|bread-whole-wheat             # white wheat bread
+28318|bread-whole-wheat
+18079|breadcrumbs
+18364|tortilla-flour
+18363|tortilla-corn
+21142|biscuit                       # fast-food biscuit
+18963|bread-white:0.86,butter:0.08,garlic:0.04,herbs:0.02          # frozen garlic bread
+21520|bread-white:0.85,cheese:0.08,butter:0.04,garlic:0.03         # garlic parmesan breadsticks
+18271|wheat-flour:0.75,sugar:0.2,oils:0.05                         # ice cream cones
+
+# ---- Tomato ----
+11549|passata:0.995,onion-powder:0.003,garlic-powder:0.002          # canned tomato sauce: puree with a little onion and garlic powder
+11547|passata
+11578|tomato:0.88,carrot:0.03,celery:0.03,beets:0.02,lettuce:0.02,spinach:0.02   # vegetable juice cocktail
+
+# ---- Vegetables ----
+11584|carrot:0.27,corn-sweet:0.27,peas:0.23,green-beans:0.23       # frozen mixed vegetables
+36624|cabbage:0.3,celery:0.25,onion:0.15,bean-sprouts:0.15,oils:0.05,soy-sauce:0.05,cornstarch:0.05   # chow mein vegetables, no noodles
+11043|bean-sprouts                  # mung bean sprouts
+11590|water-chestnuts
+11086|chard                         # beet greens (same plant as chard)
+11819|chili                         # hot chili peppers
+31034|jalapeno                      # pickled hot peppers
+11398|french-fries                  # potato puffs (tots), par-fried
+12016|pumpkin-seeds
+
+# ---- Sauces, condiments, sweets ----
+6169|hot-sauce                      # Tabasco
+16123|soy-sauce
+19230|sugar:0.7,oils:0.3                                            # canned vanilla frosting
+19226|sugar:0.6,oils:0.25,cocoa:0.15                                # canned chocolate frosting
+19924|hfcs:0.5,sugar:0.3,cocoa:0.2                                  # chocolate syrup
+19348|sugar:0.5,condensed-milk:0.3,cocoa:0.1,oils:0.1              # hot fudge topping
+19364|sugar:0.7,condensed-milk:0.25,butter:0.05                     # caramel / butterscotch topping
+19360|pancake-syrup
+43026|water:0.8,sorbitol:0.2                                        # sugar-free syrup (polyols)
+43058|sorbitol                      # dietetic hard candy, sweetened with sorbitol
+19125|nutella
+19014|sugar:0.55,pear-juice-concentrate:0.35,oils:0.1              # fruit leather / roll-ups
+19173|water:0.85,sugar:0.15                                         # gelatin dessert, prepared
+42135|water:0.28,vegetable-oil:0.3,hfcs:0.2,sugar:0.2,casein:0.02   # frozen whipped topping (contains sodium caseinate)
+1057|milk:0.7,cream:0.15,sugar:0.08,eggs:0.07                       # eggnog
+42141|creamer
+1069|creamer
+1067|creamer
+
+# ---- Snacks, cookies, bars ----
+19003|tortilla-chips                # corn chips (Fritos-type)
+19008|cheese-puffs
+25013|corn-grain:0.5,oils:0.25,wheat-flour:0.1,rice:0.05,oat-flour:0.05,sugar:0.05   # multigrain chips (contain oat flour)
+19049|pretzels:0.65,cheese-processed:0.2,vegetable-oil:0.15         # filled pretzel snacks
+25060|pretzels:0.6,milk-chocolate:0.4
+18231|crackers:0.7,peanut-butter:0.3
+28345|rice:0.6,sesame:0.15,flaxseed:0.15,quinoa:0.1                 # gluten-free seeded crackers
+18166|cookies
+18168|cookies
+18210|cookies
+28300|oatmeal-cookies
+18170|cookies:0.6,figs:0.4                                          # fig bars
+28309|coconut:0.6,sugar:0.3,eggs:0.1                                # coconut macaroons
+19438|rice-cereal:0.5,gummies:0.4,vegetable-oil:0.1                 # crisped rice treats
+43100|granola-bar
+19441|granola-bar
+25045|granola-bar
+
+# ---- Meat, fish ----
+15138|fish:0.6,water:0.2,wheat-starch:0.08,sugar:0.05,eggs:0.03,sorbitol:0.02,salt:0.02   # imitation crab (surimi)
+17159|pork                          # wild boar
+36412|corn-grain:0.45,pork:0.3,oils:0.12,chili-mild:0.08,garlic:0.05   # pork tamale
+16010|navy-beans:0.8,sugar:0.1,tomato-paste:0.05,pork:0.04,onion-powder:0.01   # baked beans with pork
+22900|pasta:0.45,tomato-sauce:0.4,beef:0.15                         # canned meat ravioli
+43130|veggie-burger                 # meatless frankfurter
+
+# ---- Drinks ----
+14037|spirits
+14414|spirits:0.4,sugar:0.4,coffee:0.2                              # coffee liqueur
+14239|beer:0.75,sugar:0.15,lemon-juice:0.1                          # hard lemonade (malt)
+14148|soda
+14147|soda
+14157|soda
+14136|soda
+14145|soda
+14155|soda                          # tonic water is sweetened
+14416|diet-soda
+14146|diet-soda
+14143|diet-soda
+14189|lemonade
+9443|apple-juice:0.5,grape-juice:0.5
+9436|mango:0.35,sugar:0.1,water:0.55                                # mango nectar
+9229|papaya:0.35,sugar:0.1,water:0.55                               # papaya nectar
+9096|peach:0.4,pear:0.3,grapes:0.15,pineapple:0.1,cherries:0.05     # canned fruit cocktail
+9181|cantaloupe
+43205|milk-powder:0.5,sugar:0.45,cocoa:0.05                         # instant breakfast powder
+
+# ---- Restaurant ----
+21299|pizza
+21300|pizza
+21302|pizza
+21484|pizza
+21511|pizza
+36603|stir-fry                      # Chinese beef and vegetables
+
+# ---- More checked ----
+8120|oats                           # rolled / quick oats (not oat cereal)
+8122|quick-oats
+8680|quick-oats
+42283|baked-chips
+18356|pastry                        # cinnamon rolls
+14028|water:0.6,hfcs:0.3,lemon-juice:0.1                            # whiskey sour mix (no alcohol)

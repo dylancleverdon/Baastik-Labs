@@ -210,6 +210,7 @@ interface SymptomDao {
     @Delete suspend fun delete(e: SymptomEntity)
     @Query("SELECT * FROM symptom_log ORDER BY time DESC") fun all(): Flow<List<SymptomEntity>>
     @Query("SELECT * FROM symptom_log ORDER BY time") suspend fun allOnce(): List<SymptomEntity>
+    @Query("SELECT * FROM symptom_log WHERE id = :id") suspend fun byId(id: Long): SymptomEntity?
 }
 
 @Dao
@@ -225,7 +226,9 @@ interface CheckInDao {
 @Dao
 interface QuickEventDao {
     @Insert suspend fun insert(e: QuickEventEntity): Long
+    @Update suspend fun update(e: QuickEventEntity)
     @Delete suspend fun delete(e: QuickEventEntity)
+    @Query("SELECT * FROM quick_event WHERE id = :id") suspend fun byId(id: Long): QuickEventEntity?
     @Query("SELECT * FROM quick_event ORDER BY time DESC") fun all(): Flow<List<QuickEventEntity>>
     @Query("SELECT * FROM quick_event ORDER BY time") suspend fun allOnce(): List<QuickEventEntity>
 }

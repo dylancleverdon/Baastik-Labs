@@ -142,6 +142,8 @@ fun OnboardingScreen() {
                         }
                         steps - 1 -> {
                             c.settings.setOnboarded(true)
+                            // A fresh install has nothing "new" to announce.
+                            WhatsNew.load(ctx).firstOrNull()?.let { c.settings.setNotesSeen(it.id) }
                             nav.navigate("today") { popUpTo("onboarding") { inclusive = true } }
                         }
                         else -> step++

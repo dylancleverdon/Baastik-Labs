@@ -38,7 +38,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,7 +47,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.baastiklabs.pickless.core.analysis.Analysis
-import com.baastiklabs.pickless.core.analysis.Analyzer
 import com.baastiklabs.pickless.core.analysis.FodmapSource
 import com.baastiklabs.pickless.core.analysis.HitLevel
 import com.baastiklabs.pickless.core.analysis.Verdict
@@ -58,6 +56,7 @@ import com.baastiklabs.pickless.core.fodmap.FodmapLimit
 import com.baastiklabs.pickless.core.fodmap.FodmapScore
 import com.baastiklabs.pickless.core.kb.Portion
 import com.baastiklabs.pickless.data.CorrectionEntity
+import com.baastiklabs.pickless.data.FoodLogEntity
 import com.baastiklabs.pickless.net.WebLookup
 import com.baastiklabs.pickless.ui.components.FodmapGauge
 import com.baastiklabs.pickless.ui.components.Hint
@@ -70,7 +69,6 @@ import com.baastiklabs.pickless.ui.components.VerdictPill
 import com.baastiklabs.pickless.ui.theme.Pal
 import com.baastiklabs.pickless.work.Jobs
 import kotlinx.coroutines.launch
-import java.time.LocalTime
 
 fun fmtG(g: Double): String = if (g >= 10) "${g.toInt()} g" else "${"%.1f".format(g)} g"
 
@@ -78,10 +76,10 @@ fun portionName(p: Portion): String = when (p.name) { "serving" -> "1 serving"; 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ResultScreen(ref: String) {
+fun ResultScreen(ref: String, addAt: Long? = null) {
     val c = LocalContainer.current
     val nav = LocalNav.current
-    val snack = LocalSnack.current
+    val msg = LocalMessages.current
     val scope = rememberUiScope()
     var reload by remember { mutableIntStateOf(0) }
     var analysis by remember { mutableStateOf<Analysis?>(null) }
@@ -116,7 +114,7 @@ fun ResultScreen(ref: String) {
         if (a != null) Surface(tonalElevation = 3.dp) {
             Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(onClick = { nav.navigate("suggest/${enc("Wrong food info for \"${a.title}\" ($ref): ")}") }, modifier = Modifier.weight(1f)) { Text("Report wrong info") }
-                Button(onClick = { nav.navigate("log/${enc(ref)}") }, modifier = Modifier.weight(1f)) { Text("Log it") }
+                Button(onClick = { nav.navigate("log/${enc(ref)}" + (addAt?.let { "?at=$it" } ?: "")) }, modifier = Modifier.weight(1f)) { Text("Log it") }
             }
         }
     }) {
@@ -130,7 +128,7 @@ fun ResultScreen(ref: String) {
                             scope.launch {
                                 when (val r = c.web.lookup(ref.removePrefix("guess:"), 100.0)) {
                                     is WebLookup.Outcome.Ok -> reload++
-                                    is WebLookup.Outcome.Problem -> snack.showSnackbar(r.message)
+                                    is WebLookup.Outcome.Problem -> msg.show(r.message)
                                 }
                                 looking = false
                             }
@@ -209,10 +207,10 @@ fun ResultScreen(ref: String) {
                                         if (!ref.startsWith("guess:") && r.result.limits.isNotEmpty()) {
                                             c.db.corrections().upsert(CorrectionEntity(ref, c.repo.encodeLimits(r.result.fodmapLimits()), FodmapSource.WEB.name, r.result.summary))
                                         }
-                                        snack.showSnackbar(r.result.summary)
+                                        msg.show(r.result.summary)
                                         reload++
                                     }
-                                    is WebLookup.Outcome.Problem -> snack.showSnackbar(r.message)
+                                    is WebLookup.Outcome.Problem -> msg.show(r.message)
                                 }
                                 looking = false
                             }
@@ -275,7 +273,7 @@ fun ResultScreen(ref: String) {
             if (limits == null) c.db.corrections().delete(ref) else c.db.corrections().upsert(CorrectionEntity(ref, c.repo.encodeLimits(limits), FodmapSource.USER.name))
             correcting = false
             reload++
-            snack.showSnackbar(if (limits == null) "Back to the built-in estimate" else "Saved your correction")
+            msg.show(if (limits == null) "Back to the built-in estimate" else "Saved your correction")
         }
     }
 }
@@ -324,39 +322,62 @@ private fun CorrectDialog(a: Analysis, onDismiss: () -> Unit, onSave: (List<Fodm
 
 fun mealFor(hour: Int): String = when (hour) { in 4..10 -> "breakfast"; in 11..14 -> "lunch"; in 15..16 -> "snack"; in 17..21 -> "dinner"; else -> "snack" }
 
+/** Edit something already logged: same form as logging it, plus Delete (with Undo). */
+@Composable
+fun FoodEntryScreen(id: Long) {
+    val c = LocalContainer.current
+    var entry by remember { mutableStateOf<FoodLogEntity?>(null) }
+    var loaded by remember { mutableStateOf(false) }
+    LaunchedEffect(id) { entry = c.db.food().byId(id); loaded = true }
+    val e = entry
+    when {
+        e != null -> LogFoodScreen(e.ref, editing = e)
+        loaded -> Page("Entry") { item { Hint("This entry no longer exists.") } }
+        else -> Page("Entry") { item { CircularProgressIndicator(Modifier.padding(24.dp)) } }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun LogFoodScreen(ref: String) {
+fun LogFoodScreen(ref: String, at: Long? = null, editing: FoodLogEntity? = null) {
     val c = LocalContainer.current
     val nav = LocalNav.current
-    val snack = LocalSnack.current
+    val msg = LocalMessages.current
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberUiScope()
     var a by remember { mutableStateOf<Analysis?>(null) }
-    var grams by rememberSaveable { mutableStateOf(-1.0) }
-    var gramsText by rememberSaveable { mutableStateOf("") }
-    var portionLabel by rememberSaveable { mutableStateOf("") }
-    var time by rememberSaveable { mutableStateOf(System.currentTimeMillis()) }
-    var meal by rememberSaveable { mutableStateOf(mealFor(LocalTime.now().hour)) }
-    var note by rememberSaveable { mutableStateOf("") }
+    var analyzed by remember { mutableStateOf(false) }
+    val startTime = editing?.time ?: at ?: System.currentTimeMillis()
+    var grams by rememberSaveable { mutableStateOf(editing?.grams ?: -1.0) }
+    var gramsText by rememberSaveable { mutableStateOf(editing?.grams?.let { fmtNumber(it) } ?: "") }
+    var portionLabel by rememberSaveable { mutableStateOf(editing?.portionLabel ?: "") }
+    var time by rememberSaveable { mutableStateOf(startTime) }
+    var meal by rememberSaveable { mutableStateOf(editing?.meal ?: mealFor(java.time.Instant.ofEpochMilli(startTime).atZone(c.repo.zone).hour)) }
+    var note by rememberSaveable { mutableStateOf(editing?.note ?: "") }
     var stack by remember { mutableStateOf<com.baastiklabs.pickless.core.analysis.MealFodmap?>(null) }
     val prefs by c.settings.prefs.collectAsState(initial = null)
     LaunchedEffect(ref) {
         a = c.repo.analyze(ref)
+        analyzed = true
         a?.let { if (grams < 0) { grams = it.portion.grams; gramsText = it.portion.grams.toInt().toString(); portionLabel = portionName(it.portion) } }
+        if (a == null && grams < 0) { grams = 100.0; gramsText = "100"; portionLabel = "100 g" }
     }
     val an = a
     LaunchedEffect(an, grams, time, meal) {
         if (an == null || grams <= 0) return@LaunchedEffect
-        val earlier = c.db.food().betweenOnce(time - 90 * 60_000L, time + 30 * 60_000L).filter { it.meal == meal }
+        val earlier = c.db.food().betweenOnce(time - 90 * 60_000L, time + 30 * 60_000L).filter { it.meal == meal && it.id != editing?.id }
         val parts = earlier.map { e -> com.baastiklabs.pickless.core.fodmap.FodmapProfile(c.repo.features(e).fodmapPerGram.mapNotNull { (k, v) -> FodmapGroup.byId(k)?.let { it to com.baastiklabs.pickless.core.fodmap.FodmapProfile.Rate(v, 2.0) } }.toMap()) to e.grams } + (an.profile to grams)
         stack = if (earlier.isEmpty()) null else c.repo.analyzer.meal(parts, prefs?.tolerance ?: emptyMap())
     }
-    Page("Log ${an?.title ?: ""}") {
-        if (an == null) { item { CircularProgressIndicator(Modifier.padding(24.dp)) }; return@Page }
+    val title = an?.title ?: editing?.name ?: ""
+    Page(if (editing != null) "Edit $title" else "Log $title") {
+        if (an == null && !(analyzed && editing != null)) { item { CircularProgressIndicator(Modifier.padding(24.dp)) }; return@Page }
+        if (at != null && editing == null) item {
+            Hint("Adding to ${java.time.Instant.ofEpochMilli(at).atZone(c.repo.zone).toLocalDate().format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMM d"))}.", Modifier.padding(bottom = 6.dp))
+        }
         item {
             SectionTitle("How much")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (an != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (p in an.portions) for (mult in listOf(0.5, 1.0, 1.5, 2.0)) {
                     if (p.name == "100 g" && mult != 1.0) continue
                     val gg = p.grams * mult
@@ -368,9 +389,11 @@ fun LogFoodScreen(ref: String) {
             }
             OutlinedTextField(gramsText, { t -> gramsText = t.filter { it.isDigit() || it == '.' }; gramsText.toDoubleOrNull()?.let { grams = it; portionLabel = "${it.toInt()} g" } },
                 label = { Text("Grams") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.width(160.dp))
-            val at = an.fodmapAt(grams.coerceAtLeast(1.0))
-            Spacer(Modifier.height(6.dp))
-            Text("FODMAP at this amount: ${"%.1f".format(at.personalScore ?: at.score)} (${at.level.label.lowercase()})", color = Pal.fodmap(at.level).first)
+            if (an != null) {
+                val at2 = an.fodmapAt(grams.coerceAtLeast(1.0))
+                Spacer(Modifier.height(6.dp))
+                Text("FODMAP at this amount: ${"%.1f".format(at2.personalScore ?: at2.score)} (${at2.level.label.lowercase()})", color = Pal.fodmap(at2.level).first)
+            }
         }
         stack?.let { s ->
             item {
@@ -389,17 +412,46 @@ fun LogFoodScreen(ref: String) {
             com.baastiklabs.pickless.ui.components.ChoiceRow(listOf("breakfast", "lunch", "dinner", "snack", "drink").map { it to it.replaceFirstChar { ch -> ch.uppercase() } }, meal, { meal = it })
             OutlinedTextField(note, { note = it }, label = { Text("Note (optional)") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             Spacer(Modifier.height(16.dp))
-            Button(onClick = {
-                scope.launch {
-                    c.repo.logFood(ref, an, grams, portionLabel.ifBlank { fmtG(grams) }, time, meal, note.ifBlank { null })
-                    c.insights.refreshSoon()
-                    prefs?.let { if (it.nudges && System.currentTimeMillis() - time < 60 * 60_000L) Jobs.nudgeAfterMeal(ctx, meal, it.nudgeHours) }
-                    snack.showSnackbar("Logged ${an.title}")
-                    nav.popBackStack("today", inclusive = false).let { ok -> if (!ok) nav.navigate("today") }
+            if (editing != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = {
+                        scope.launch {
+                            c.db.food().delete(editing)
+                            c.insights.refreshSoon()
+                            msg.undo("Deleted ${editing.name}") { c.db.food().insert(editing); c.insights.refreshSoon() }
+                            nav.popBackStack()
+                        }
+                    }, modifier = Modifier.weight(1f).height(52.dp)) { Text("Delete") }
+                    Button(enabled = grams > 0, onClick = {
+                        scope.launch {
+                            c.db.food().update(editing.copy(grams = grams, portionLabel = portionLabel.ifBlank { fmtG(grams) }, time = time, meal = meal, note = note.ifBlank { null }))
+                            c.insights.refreshSoon()
+                            msg.show("Saved")
+                            nav.popBackStack()
+                        }
+                    }, modifier = Modifier.weight(1f).height(52.dp)) { Text("Save") }
                 }
-            }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Log it") }
-            HorizontalDivider(Modifier.padding(vertical = 16.dp))
-            Hint("Logged foods feed the trigger detective. If it's ${Analyzer.portionText(an.portion)} most days, logging it every time still helps: absences matter too.")
+                TextButton(onClick = { nav.navigate("result/${enc(ref)}") }) { Text("Food info: ingredients, FODMAP, why it's rated") }
+            } else {
+                Button(enabled = an != null && grams > 0, onClick = {
+                    val analysis = an ?: return@Button
+                    scope.launch {
+                        c.repo.logFood(ref, analysis, grams, portionLabel.ifBlank { fmtG(grams) }, time, meal, note.ifBlank { null })
+                        c.insights.refreshSoon()
+                        prefs?.let { if (it.nudges && System.currentTimeMillis() - time < 60 * 60_000L) Jobs.nudgeAfterMeal(ctx, meal, it.nudgeHours) }
+                        msg.show("Logged ${analysis.title}")
+                        // Back to where logging started: the day being filled in, or Today.
+                        val home = if (at != null) nav.popBackStack("add/{at}", inclusive = true) else false
+                        if (!home) nav.popBackStack("today", inclusive = false).let { ok -> if (!ok) nav.navigate("today") }
+                    }
+                }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Log it") }
+            }
+            if (an != null) {
+                HorizontalDivider(Modifier.padding(vertical = 16.dp))
+                Hint("Logged foods feed the trigger detective. Log it even if you have it most days: the days without it matter too.")
+            }
         }
     }
 }
+
+private fun fmtNumber(g: Double): String = if (g % 1.0 == 0.0) g.toInt().toString() else "%.1f".format(g)

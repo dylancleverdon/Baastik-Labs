@@ -1,7 +1,9 @@
 package com.baastiklabs.pickless
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.os.Bundle
 import com.baastiklabs.pickless.core.kb.KnowledgeBase
 import com.baastiklabs.pickless.data.CoachService
 import com.baastiklabs.pickless.data.Insights
@@ -36,6 +38,13 @@ class Container(context: Context) {
     val coach: CoachService by lazy { CoachService(context, repo, settings, insights) }
 }
 
+/** Whether a Pickless screen is showing. Updates wait until it isn't, so an install never closes the app mid-use. */
+object AppVisibility {
+    @Volatile var started = 0
+        internal set
+    val foreground: Boolean get() = started > 0
+}
+
 class PicklessApp : Application(), androidx.work.Configuration.Provider {
     override val workManagerConfiguration: androidx.work.Configuration
         get() = androidx.work.Configuration.Builder().setMinimumLoggingLevel(android.util.Log.INFO).build()
@@ -48,6 +57,20 @@ class PicklessApp : Application(), androidx.work.Configuration.Provider {
         AppLog.init(this)
         Notifications.createChannels(this)
         container = Container(this)
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: Activity) { AppVisibility.started++ }
+            override fun onActivityStopped(activity: Activity) {
+                AppVisibility.started = (AppVisibility.started - 1).coerceAtLeast(0)
+                if (!AppVisibility.foreground && !activity.isChangingConfigurations && container.updater.state.value is Updater.State.Waiting) {
+                    runCatching { Jobs.installWaitingUpdate(this@PicklessApp) }
+                }
+            }
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+            override fun onActivityResumed(activity: Activity) {}
+            override fun onActivityPaused(activity: Activity) {}
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+            override fun onActivityDestroyed(activity: Activity) {}
+        })
         container.scope.launch {
             container.kb // warm up the knowledge base off the main thread
             val p = container.settings.current()

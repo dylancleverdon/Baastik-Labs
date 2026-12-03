@@ -27,8 +27,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -39,18 +41,24 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.baastiklabs.pickless.Container
 import com.baastiklabs.pickless.data.Prefs
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 
 val LocalContainer = staticCompositionLocalOf<Container> { error("no container") }
 val LocalNav = staticCompositionLocalOf<NavHostController> { error("no nav") }
@@ -58,6 +66,32 @@ val LocalSnack = staticCompositionLocalOf<SnackbarHostState> { error("no snackba
 
 /** Settings as already loaded by [AppRoot], so screens can lay out fully on their first frame. */
 val LocalPrefs = compositionLocalOf<Prefs> { error("no prefs") }
+
+/**
+ * Snackbar messages that outlive the screen that sent them, so a screen can close the moment
+ * something is saved (instead of waiting for its message to time out) and Undo still works.
+ */
+class Messages(private val scope: CoroutineScope, private val snack: SnackbarHostState) {
+    fun show(text: String) {
+        scope.launch { replaceCurrent(); snack.showSnackbar(text, duration = SnackbarDuration.Short) }
+    }
+
+    fun undo(text: String, restore: suspend () -> Unit) {
+        scope.launch {
+            replaceCurrent()
+            if (snack.showSnackbar(text, actionLabel = "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) restore()
+        }
+    }
+
+    /** The newest message wins: an older one would otherwise hold the next back for up to 10 seconds. */
+    private fun replaceCurrent() { snack.currentSnackbarData?.dismiss() }
+}
+
+val LocalMessages = staticCompositionLocalOf<Messages> { error("no messages") }
+
+private fun optionalArg(name: String) = navArgument(name) { type = NavType.StringType; nullable = true; defaultValue = null }
+
+private fun atArg(e: NavBackStackEntry): Long? = e.arguments?.getString("at")?.toLongOrNull()
 
 /** A coroutine scope for click handlers that always resumes on the main thread (navigation needs it). */
 @Composable
@@ -80,6 +114,8 @@ private val tabs = listOf(
 fun AppRoot(container: Container, routes: MutableStateFlow<String?>, locked: Boolean, onUnlock: () -> Unit) {
     val nav = rememberNavController()
     val snack = remember { SnackbarHostState() }
+    val appScope = rememberCoroutineScope()
+    val messages = remember { Messages(appScope, snack) }
     val prefs by container.settings.prefs.collectAsState(initial = null)
     val request by routes.collectAsState()
     LaunchedEffect(request, prefs?.onboarded) {
@@ -88,7 +124,7 @@ fun AppRoot(container: Container, routes: MutableStateFlow<String?>, locked: Boo
     }
     if (locked) { LockScreen(onUnlock); return }
     val p = prefs ?: return
-    CompositionLocalProvider(LocalContainer provides container, LocalNav provides nav, LocalSnack provides snack, LocalPrefs provides p) {
+    CompositionLocalProvider(LocalContainer provides container, LocalNav provides nav, LocalSnack provides snack, LocalPrefs provides p, LocalMessages provides messages) {
         val entry by nav.currentBackStackEntryAsState()
         val current = entry?.destination?.route
         Scaffold(
@@ -117,11 +153,14 @@ fun AppRoot(container: Container, routes: MutableStateFlow<String?>, locked: Boo
                     composable("more") { MoreScreen() }
                     composable("scan?mode={mode}") { ScanScreen(it.arguments?.getString("mode") ?: "product") }
                     composable("label?code={code}&name={name}") { LabelScreen(dec(it.arguments?.getString("code")).ifBlank { null }, dec(it.arguments?.getString("name")).ifBlank { null }) }
-                    composable("result/{ref}") { ResultScreen(dec(it.arguments?.getString("ref"))) }
-                    composable("log/{ref}") { LogFoodScreen(dec(it.arguments?.getString("ref"))) }
-                    composable("bm") { BmScreen() }
+                    composable("result/{ref}?at={at}", arguments = listOf(optionalArg("at"))) { ResultScreen(dec(it.arguments?.getString("ref")), atArg(it)) }
+                    composable("log/{ref}?at={at}", arguments = listOf(optionalArg("at"))) { LogFoodScreen(dec(it.arguments?.getString("ref")), at = atArg(it)) }
+                    composable("entry/{id}") { FoodEntryScreen(it.arguments?.getString("id")?.toLongOrNull() ?: 0) }
+                    composable("add/{at}") { CheckScreen(at = atArg(it)) }
+                    composable("bm?at={at}", arguments = listOf(optionalArg("at"))) { BmScreen(at = atArg(it)) }
                     composable("bm/{id}") { BmScreen(it.arguments?.getString("id")?.toLongOrNull()) }
-                    composable("symptom") { SymptomScreen() }
+                    composable("symptom?at={at}", arguments = listOf(optionalArg("at"))) { SymptomScreen(at = atArg(it)) }
+                    composable("symptom/{id}") { SymptomScreen(id = it.arguments?.getString("id")?.toLongOrNull()) }
                     composable("checkin") { CheckInScreen(null) }
                     composable("checkin/{day}") { CheckInScreen(it.arguments?.getString("day")?.toLongOrNull()) }
                     composable("weekly") { WeeklyScreen() }

@@ -51,6 +51,7 @@ import com.baastiklabs.pickless.core.detective.Suspect
 import com.baastiklabs.pickless.core.detective.Tier
 import com.baastiklabs.pickless.core.kb.AvoidItem
 import com.baastiklabs.pickless.core.kb.Categories
+import com.baastiklabs.pickless.data.QuickEventEntity
 import com.baastiklabs.pickless.ui.components.Banner
 import com.baastiklabs.pickless.ui.components.Hint
 import com.baastiklabs.pickless.ui.components.InfoCard
@@ -61,6 +62,7 @@ import com.baastiklabs.pickless.ui.components.bristolNames
 import com.baastiklabs.pickless.ui.components.severityLabels
 import com.baastiklabs.pickless.ui.components.timeText
 import com.baastiklabs.pickless.ui.theme.Pal
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
@@ -133,58 +135,24 @@ private fun Modifier.matchParentSizeCompat(): Modifier = this.fillMaxWidth().asp
 @Composable
 fun DayScreen(day: Long) {
     val c = LocalContainer.current
-    val nav = LocalNav.current
-    val scope = rememberUiScope()
     val start = c.repo.startOf(day)
     val end = c.repo.startOf(day + 1)
-    val foods by c.db.food().between(start, end).collectAsState(initial = emptyList())
-    val bms by c.db.bm().all().collectAsState(initial = emptyList())
-    val symptoms by c.db.symptoms().all().collectAsState(initial = emptyList())
-    val checkin by c.db.checkins().observe(day).collectAsState(initial = null)
+    val foods by remember(start) { c.db.food().between(start, end) }.collectAsState(initial = emptyList())
+    val bms by remember { c.db.bm().all() }.collectAsState(initial = emptyList())
+    val symptoms by remember { c.db.symptoms().all() }.collectAsState(initial = emptyList())
+    val events by remember { c.db.events().all() }.collectAsState(initial = emptyList())
+    val checkin by remember(day) { c.db.checkins().observe(day).map { Loaded(it) } }.collectAsState(initial = null)
+    var editingQuick by remember { mutableStateOf<QuickEventEntity?>(null) }
     Page(LocalDate.ofEpochDay(day).format(DateTimeFormatter.ofPattern("EEEE, MMM d"))) {
-        item {
-            InfoCard(onClick = { nav.navigate("checkin/$day") }) {
-                Text("Check-in", style = MaterialTheme.typography.titleMedium)
-                val ci = checkin
-                if (ci == null) Hint("Not filled in. Tap to add.") else Text(
-                    listOfNotNull(ci.overall?.let { "overall $it/5" }, ci.stress?.let { "stress $it/4" }, ci.sleepQuality?.let { "sleep $it/4" },
-                        ci.nicotine?.let { "nicotine $it" }, if (ci.sick) "sick" else null, if (ci.travel) "travel" else null).joinToString(" · "),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        }
-        item { SectionTitle("Food") }
-        foods.forEach { f ->
-            item(key = "f${f.id}") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TimelineRowCompact(timeText(f.time), f.name, "${f.portionLabel} · ${f.meal}", Modifier.weight(1f)) { nav.navigate("result/${enc(f.ref)}") }
-                    TextButton(onClick = { scope.launch { c.db.food().delete(f); c.insights.refreshSoon() } }) { Text("Delete") }
-                }
-            }
-        }
-        if (foods.isEmpty()) item { Hint("No food logged.") }
-        item { SectionTitle("BMs") }
-        bms.filter { it.time in start until end }.forEach { b ->
-            item(key = "b${b.id}") { TimelineRowCompact(timeText(b.time), "Type ${b.bristol}", bristolNames[b.bristol] ?: "") { nav.navigate("bm/${b.id}") } }
-        }
-        item { SectionTitle("Symptoms") }
-        symptoms.filter { it.time in start until end }.forEach { s ->
-            item(key = "s${s.id}") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TimelineRowCompact(timeText(s.time), s.type.replaceFirstChar { it.uppercase() }, severityLabels.getOrElse(s.severity) { "" }, Modifier.weight(1f)) {}
-                    TextButton(onClick = { scope.launch { c.db.symptoms().delete(s); c.insights.refreshSoon() } }) { Text("Delete") }
-                }
-            }
-        }
+        checkin?.let { ci -> item { CheckInCard(ci.value, day, evening = true) } }
+        item { Spacer(Modifier.height(10.dp)); AddToDayRow(day) }
+        item { SectionTitle("Logged") }
+        val entries = dayItems(foods, bms.filter { it.time in start until end }, symptoms.filter { it.time in start until end }, events.filter { it.time in start until end })
+        if (entries.isEmpty()) item { Hint("Nothing logged that day. Use the buttons above to add what you remember.") }
+        entries.forEach { e -> item(key = e.key) { Box(Modifier.padding(vertical = 4.dp)) { DayItemRow(e) { q -> editingQuick = q } } } }
+        if (entries.isNotEmpty()) item { Hint("Tap anything to change or delete it.", Modifier.padding(top = 8.dp)) }
     }
-}
-
-@Composable
-fun TimelineRowCompact(time: String, title: String, detail: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 8.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(time, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(64.dp))
-        Column(Modifier.weight(1f)) { Text(title, style = MaterialTheme.typography.bodyLarge); if (detail.isNotBlank()) Hint(detail) }
-    }
+    editingQuick?.let { QuickEditDialog(it) { editingQuick = null } }
 }
 
 @Composable
@@ -331,7 +299,7 @@ fun LineChart(values: List<Float>, max: Float) {
 fun SuspectScreen(key: String) {
     val c = LocalContainer.current
     val nav = LocalNav.current
-    val snack = LocalSnack.current
+    val msg = LocalMessages.current
     val scope = rememberUiScope()
     val report by c.insights.report.collectAsState()
     val sym = key.startsWith("sym:")
@@ -364,7 +332,7 @@ fun SuspectScreen(key: String) {
                 if (cat != null) OutlinedButton(onClick = {
                     scope.launch {
                         c.settings.updateAvoid { list -> if (list.any { it.categoryId == cat.id }) list else list + AvoidItem.ofCategory(cat.id, c.repo.today()) }
-                        snack.showSnackbar("${cat.label} is on your avoid list")
+                        msg.show("${cat.label} is on your avoid list")
                     }
                 }, modifier = Modifier.weight(1f)) { Text("Add to avoid list") }
                 if (s.kind == FeatureKind.FOOD || s.kind == FeatureKind.INGREDIENT) {
@@ -372,7 +340,7 @@ fun SuspectScreen(key: String) {
                     if (foodId != null) OutlinedButton(onClick = {
                         scope.launch {
                             c.settings.updateAvoid { list -> if (list.any { it.foodId == foodId }) list else list + AvoidItem.ofFood(c.kb.require(foodId), c.repo.today()) }
-                            snack.showSnackbar("Added to your avoid list")
+                            msg.show("Added to your avoid list")
                         }
                     }, modifier = Modifier.weight(1f)) { Text("Avoid it") }
                 }

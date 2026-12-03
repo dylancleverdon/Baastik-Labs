@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun CoachScreen() {
     val c = LocalContainer.current
-    val snack = LocalSnack.current
+    val msg = LocalMessages.current
     val scope = rememberUiScope()
     val prefs by c.settings.prefs.collectAsState(initial = null)
     val active by c.db.challenges().active().collectAsState(initial = null)
@@ -87,7 +87,7 @@ fun CoachScreen() {
                         })
                     }
                     if (st.phase == Phase.DOSING && today !in model.dosesTaken) {
-                        Button(onClick = { scope.launch { c.coach.logDose(a); snack.showSnackbar("Dose logged: watch how you feel over the next day"); tick++ } }, modifier = Modifier.fillMaxWidth()) { Text("I had today's dose") }
+                        Button(onClick = { scope.launch { c.coach.logDose(a); msg.show("Dose logged: watch how you feel over the next day"); tick++ } }, modifier = Modifier.fillMaxWidth()) { Text("I had today's dose") }
                     }
                     if (st.phase == Phase.DOSING && st.dayNumber > 1) {
                         Text("How did yesterday's dose go? (Pickless also reads your logs.)", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))

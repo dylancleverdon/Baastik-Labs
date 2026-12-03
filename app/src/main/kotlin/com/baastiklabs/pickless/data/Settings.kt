@@ -69,6 +69,8 @@ data class Prefs(
     val meds: List<String> = listOf("Probiotic", "Fiber supplement", "Magnesium", "Loperamide (Imodium)", "Antacid"),
     val lastUpdateCheck: Long = 0,
     val crashSeen: Long = 0,
+    /** Id of the newest "What's new" entry already shown (see assets/whatsnew.txt). */
+    val notesSeen: String = "",
 ) {
     val badBmRule: BadBm get() = when (badBm) { "hard" -> BadBm.MOSTLY_HARD; "both" -> BadBm.BOTH; else -> BadBm.MOSTLY_LOOSE }
     val endpoint: String get() = suggestEndpoint.ifBlank { manifestEndpoint }
@@ -107,6 +109,7 @@ class Settings(private val context: Context) {
         val meds = stringPreferencesKey("meds")
         val lastUpdateCheck = longPreferencesKey("last_update_check")
         val crashSeen = longPreferencesKey("crash_seen")
+        val notesSeen = stringPreferencesKey("notes_seen")
     }
 
     val prefs: Flow<Prefs> = context.store.data.map { p ->
@@ -141,6 +144,7 @@ class Settings(private val context: Context) {
             meds = p[K.meds]?.let { s -> runCatching { json.decodeFromString<List<String>>(s) }.getOrNull() } ?: d.meds,
             lastUpdateCheck = p[K.lastUpdateCheck] ?: 0,
             crashSeen = p[K.crashSeen] ?: 0,
+            notesSeen = p[K.notesSeen] ?: "",
         )
     }
 
@@ -185,6 +189,7 @@ class Settings(private val context: Context) {
     suspend fun setMeds(list: List<String>) = context.store.edit { it[K.meds] = json.encodeToString(list) }
     suspend fun setLastUpdateCheck(t: Long) = context.store.edit { it[K.lastUpdateCheck] = t }
     suspend fun setCrashSeen(t: Long) = context.store.edit { it[K.crashSeen] = t }
+    suspend fun setNotesSeen(id: String) = context.store.edit { it[K.notesSeen] = id }
 
     /** Everything, for the backup file. */
     suspend fun export(): Map<String, String> = context.store.data.first().asMap().mapKeys { it.key.name }.mapValues { it.value.toString() }

@@ -64,14 +64,14 @@ fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, hint
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun BmScreen(id: Long? = null) {
+fun BmScreen(id: Long? = null, at: Long? = null) {
     val c = LocalContainer.current
     val nav = LocalNav.current
-    val snack = LocalSnack.current
+    val msg = LocalMessages.current
     val scope = rememberUiScope()
     var existing by remember { mutableStateOf<BmEntity?>(null) }
     var type by rememberSaveable { mutableStateOf<Int?>(null) }
-    var time by rememberSaveable { mutableStateOf(System.currentTimeMillis()) }
+    var time by rememberSaveable { mutableStateOf(at ?: System.currentTimeMillis()) }
     var urgency by rememberSaveable { mutableStateOf(0) }
     var pain by rememberSaveable { mutableStateOf(0) }
     var straining by rememberSaveable { mutableStateOf(false) }
@@ -114,7 +114,16 @@ fun BmScreen(id: Long? = null) {
         item {
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (existing != null) OutlinedButton(onClick = { scope.launch { c.db.bm().delete(existing!!); c.insights.refreshSoon(); nav.popBackStack() } }, modifier = Modifier.weight(1f)) { Text("Delete") }
+                existing?.let { old ->
+                    OutlinedButton(onClick = {
+                        scope.launch {
+                            c.db.bm().delete(old)
+                            c.insights.refreshSoon()
+                            msg.undo("Deleted BM (type ${old.bristol})") { c.db.bm().insert(old); c.insights.refreshSoon() }
+                            nav.popBackStack()
+                        }
+                    }, modifier = Modifier.weight(1f).height(52.dp)) { Text("Delete") }
+                }
                 Button(enabled = type != null, onClick = {
                     scope.launch {
                         val e = BmEntity(existing?.id ?: 0, time, type!!, urgency, pain, straining, incomplete, accident, blood, mucus, color.takeIf { it != "normal" })
@@ -125,7 +134,7 @@ fun BmScreen(id: Long? = null) {
                         when {
                             flagged -> redFlag = newId
                             bad -> nav.navigate("explain/$newId") { popUpTo("today") }
-                            else -> { snack.showSnackbar("Logged type ${type}"); nav.popBackStack() }
+                            else -> { msg.show(if (existing != null) "Saved" else "Logged type $type"); nav.popBackStack() }
                         }
                     }
                 }, modifier = Modifier.weight(1f).height(52.dp)) { Text("Save") }
@@ -146,20 +155,31 @@ val symptomTypes = listOf("bloating", "pain", "gas", "cramps", "nausea", "reflux
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SymptomScreen() {
+fun SymptomScreen(id: Long? = null, at: Long? = null) {
     val c = LocalContainer.current
     val nav = LocalNav.current
-    val snack = LocalSnack.current
+    val msg = LocalMessages.current
     val scope = rememberUiScope()
+    var existing by remember { mutableStateOf<SymptomEntity?>(null) }
     var chosen by remember { mutableStateOf(setOf<String>()) }
     var severity by rememberSaveable { mutableStateOf(2) }
-    var time by rememberSaveable { mutableStateOf(System.currentTimeMillis()) }
+    var time by rememberSaveable { mutableStateOf(at ?: System.currentTimeMillis()) }
     var note by rememberSaveable { mutableStateOf("") }
-    Page("Log a symptom") {
+    LaunchedEffect(id) {
+        val e = id?.let { c.db.symptoms().byId(it) } ?: return@LaunchedEffect
+        existing = e; chosen = setOf(e.type); severity = e.severity; time = e.time; note = e.note ?: ""
+    }
+    val old = existing
+    Page(if (old != null) "Edit symptom" else "Log a symptom") {
         item {
             SectionTitle("What")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                symptomTypes.forEach { t -> FilterChip(selected = t in chosen, onClick = { chosen = if (t in chosen) chosen - t else chosen + t }, label = { Text(t.replaceFirstChar { it.uppercase() }) }) }
+                symptomTypes.forEach { t ->
+                    FilterChip(selected = t in chosen, onClick = {
+                        // An entry is one symptom; new logs can cover several at once.
+                        chosen = if (old != null) setOf(t) else if (t in chosen) chosen - t else chosen + t
+                    }, label = { Text(t.replaceFirstChar { it.uppercase() }) })
+                }
             }
             SectionTitle("How bad")
             SeverityPicker(severity, { severity = it })
@@ -167,14 +187,25 @@ fun SymptomScreen() {
             TimeField(time, { time = it })
             OutlinedTextField(note, { note = it }, label = { Text("Note (optional)") }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
             Spacer(Modifier.height(16.dp))
-            Button(enabled = chosen.isNotEmpty(), onClick = {
-                scope.launch {
-                    chosen.forEach { c.db.symptoms().insert(SymptomEntity(time = time, type = it, severity = severity, note = note.ifBlank { null })) }
-                    c.insights.refreshSoon()
-                    snack.showSnackbar("Logged")
-                    nav.popBackStack()
-                }
-            }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Save") }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (old != null) OutlinedButton(onClick = {
+                    scope.launch {
+                        c.db.symptoms().delete(old)
+                        c.insights.refreshSoon()
+                        msg.undo("Deleted ${old.type}") { c.db.symptoms().insert(old); c.insights.refreshSoon() }
+                        nav.popBackStack()
+                    }
+                }, modifier = Modifier.weight(1f).height(52.dp)) { Text("Delete") }
+                Button(enabled = chosen.isNotEmpty(), onClick = {
+                    scope.launch {
+                        if (old != null) c.db.symptoms().update(old.copy(time = time, type = chosen.first(), severity = severity, note = note.ifBlank { null }))
+                        else chosen.forEach { c.db.symptoms().insert(SymptomEntity(time = time, type = it, severity = severity, note = note.ifBlank { null })) }
+                        c.insights.refreshSoon()
+                        msg.show(if (old != null) "Saved" else "Logged")
+                        nav.popBackStack()
+                    }
+                }, modifier = Modifier.weight(1f).height(52.dp)) { Text("Save") }
+            }
         }
     }
 }
@@ -184,7 +215,7 @@ fun SymptomScreen() {
 fun CheckInScreen(day: Long?) {
     val c = LocalContainer.current
     val nav = LocalNav.current
-    val snack = LocalSnack.current
+    val msg = LocalMessages.current
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberUiScope()
     val d = day ?: c.repo.today()
@@ -238,7 +269,7 @@ fun CheckInScreen(day: Long?) {
                 scope.launch {
                     c.db.checkins().upsert(e.copy(updatedAt = System.currentTimeMillis()))
                     c.insights.refreshSoon()
-                    snack.showSnackbar("Check-in saved")
+                    msg.show("Check-in saved")
                     nav.popBackStack()
                 }
             }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Save check-in") }
@@ -250,7 +281,7 @@ fun CheckInScreen(day: Long?) {
 fun WeeklyScreen() {
     val c = LocalContainer.current
     val nav = LocalNav.current
-    val snack = LocalSnack.current
+    val msg = LocalMessages.current
     val scope = rememberUiScope()
     val history by c.db.weekly().all().collectAsState(initial = emptyList())
     var pain by rememberSaveable { mutableStateOf(0f) }
@@ -280,7 +311,7 @@ fun WeeklyScreen() {
             Button(onClick = {
                 scope.launch {
                     c.db.weekly().upsert(WeeklyEntity(c.repo.today(), pain.toInt(), painDays.toInt(), bloat.toInt(), dis.toInt(), life.toInt()))
-                    snack.showSnackbar("Saved: $total")
+                    msg.show("Saved: $total")
                     nav.popBackStack()
                 }
             }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Save") }

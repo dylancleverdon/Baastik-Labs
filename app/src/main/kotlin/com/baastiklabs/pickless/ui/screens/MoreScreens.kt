@@ -326,7 +326,7 @@ fun RecipeScreen(id: Long?) {
 fun SuggestionScreen(prefill: String?) {
     val c = LocalContainer.current
     val nav = LocalNav.current
-    val snack = LocalSnack.current
+    val msg = LocalMessages.current
     val scope = rememberUiScope()
     val prefs by c.settings.prefs.collectAsState(initial = null)
     val recent by c.db.suggestions().recent().collectAsState(initial = emptyList())
@@ -357,7 +357,7 @@ fun SuggestionScreen(prefill: String?) {
             Button(enabled = text.isNotBlank(), onClick = {
                 scope.launch {
                     c.suggestions.add(kind, text.trim(), logs, if (data) c.suggestions.dataSummary(c.repo) else null)
-                    snack.showSnackbar(if (connected) "Sent (or sending shortly)" else "Saved; it'll send once the sheet is connected")
+                    msg.show(if (connected) "Sent (or sending shortly)" else "Saved; it'll send once the sheet is connected")
                     text = ""; logs = false; data = false
                 }
             }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Send") }
@@ -375,7 +375,7 @@ fun SuggestionScreen(prefill: String?) {
             text = { OutlinedTextField(url, { url = it }, singleLine = true, label = { Text("https://script.google.com/macros/s/…/exec") }) },
             confirmButton = {
                 TextButton(enabled = SuggestionBox.validEndpoint(url), onClick = {
-                    scope.launch { c.settings.setEndpoint(url); Jobs.sendSuggestions(ctx2); snack.showSnackbar(if (c.suggestions.test(url)) "Connected" else "Saved; the sheet didn't answer yet") }
+                    scope.launch { c.settings.setEndpoint(url); Jobs.sendSuggestions(ctx2); msg.show(if (c.suggestions.test(url)) "Connected" else "Saved; the sheet didn't answer yet") }
                     pasting = false
                 }) { Text("Save") }
             },
@@ -389,7 +389,7 @@ fun SuggestionScreen(prefill: String?) {
 fun SettingsScreen() {
     val c = LocalContainer.current
     val nav = LocalNav.current
-    val snack = LocalSnack.current
+    val msg = LocalMessages.current
     val ctx = LocalContext.current
     val scope = rememberUiScope()
     val prefs by c.settings.prefs.collectAsState(initial = null)
@@ -427,7 +427,7 @@ fun SettingsScreen() {
             OutlinedTextField(key, { key = it }, label = { Text("Brave Search API key") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Hint("Used ${p.braveUsedThisMonth} of ${p.braveCap} this month. Stays well inside Brave's \$5 monthly credit.", Modifier.weight(1f))
-                TextButton(onClick = { scope.launch { c.settings.setBrave(key, p.braveCap); snack.showSnackbar(if (key.isBlank()) "Key removed" else "Key saved on this phone") } }) { Text("Save") }
+                TextButton(onClick = { scope.launch { c.settings.setBrave(key, p.braveCap); msg.show(if (key.isBlank()) "Key removed" else "Key saved on this phone") } }) { Text("Save") }
             }
             ChoiceRow(listOf(100 to "100/mo", 300 to "300/mo", 600 to "600/mo"), p.braveCap, { cap -> scope.launch { c.settings.setBrave(p.braveKey, cap) } })
         }
@@ -453,6 +453,7 @@ fun SettingsScreen() {
                 is Updater.State.Checking -> "Checking…"
                 is Updater.State.Downloading -> "Downloading ${u.version}…"
                 is Updater.State.Ready -> "Installing ${u.version}"
+                is Updater.State.Waiting -> "${u.version} downloaded: installs when you leave the app"
                 is Updater.State.UpToDate -> "Up to date"
                 is Updater.State.Failed -> u.message
                 Updater.State.NeedsPermission -> "Needs permission to install"
@@ -460,9 +461,10 @@ fun SettingsScreen() {
             })
             ToggleRow("Install updates automatically", p.autoUpdate, { on -> scope.launch { c.settings.setAutoUpdate(on) } })
             Row {
-                TextButton(onClick = { scope.launch { c.updater.check(userAsked = true) } }) { Text("Check now") }
+                TextButton(onClick = { scope.launch { c.updater.check(userAsked = true) } }) { Text(if (update is Updater.State.Waiting) "Install now" else "Check now") }
                 if (!c.updater.canInstall()) TextButton(onClick = { ctx.startActivity(c.updater.permissionIntent()) }) { Text("Allow installing updates") }
             }
+            Hint("Updates download in the background and install when you're not using the app. Check now installs right away: Pickless closes for a moment, then just reopen it.")
         }
         item {
             SectionTitle("Privacy")

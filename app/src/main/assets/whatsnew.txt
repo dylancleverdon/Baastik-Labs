@@ -1,0 +1,9 @@
+# Pickless "What's new" notes, newest first. Each "## id" starts one update's notes; ids must be unique
+# and should never change once shipped. One line per change, written for the person using the app.
+
+## 2026-12-03-edit
+Edit or delete anything you've logged: tap it on Today or on any day in History. Every delete has Undo.
+Use the arrows next to the date on Today to look back at earlier days, fix them, or add what you forgot.
+Quick logs (coffee, alcohol, water, extra pouch) can be moved to another time or deleted.
+Screens close as soon as you save instead of lingering for a few seconds.
+Updates now wait until you're out of the app, and this card says what changed.

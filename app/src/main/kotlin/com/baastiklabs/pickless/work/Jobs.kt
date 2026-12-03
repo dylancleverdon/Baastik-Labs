@@ -77,6 +77,12 @@ object Jobs {
             OneTimeWorkRequestBuilder<UpdateWorker>().setConstraints(online).build())
     }
 
+    /** Installs an update that was downloaded while Pickless was open, a minute after it leaves the screen. */
+    fun installWaitingUpdate(context: Context) {
+        WorkManager.getInstance(context).enqueueUniqueWork("update-install", ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<UpdateWorker>().setConstraints(online).setInitialDelay(1, TimeUnit.MINUTES).build())
+    }
+
     fun refreshPackNow(context: Context) {
         WorkManager.getInstance(context).enqueueUniqueWork("pack-now", ExistingWorkPolicy.KEEP,
             OneTimeWorkRequestBuilder<PackWorker>().setConstraints(online).build())

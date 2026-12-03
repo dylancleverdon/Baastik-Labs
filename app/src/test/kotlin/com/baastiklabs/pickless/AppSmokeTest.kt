@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -19,6 +20,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.baastiklabs.pickless.data.BmEntity
 import kotlinx.coroutines.runBlocking
+import com.baastiklabs.pickless.ui.screens.WhatsNew
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -64,7 +67,18 @@ class AppSmokeTest {
         compose.waitForIdle()
     }
 
-    private fun onboarded() = runBlocking { app.container.settings.setOnboarded(true) }
+    /** Onboarded, with the current "what's new" notes already read (so Today looks like an ordinary day). */
+    private fun onboarded() = runBlocking {
+        app.container.settings.setOnboarded(true)
+        app.container.settings.setNotesSeen(WhatsNew.load(app).first().id)
+    }
+
+    private fun food(id: Long) = runBlocking { app.container.db.food().byId(id) }
+
+    private fun logBanana(time: Long = System.currentTimeMillis()): Long = runBlocking {
+        val a = app.container.repo.analyze("food:banana")!!
+        app.container.repo.logFood("food:banana", a, 118.0, "1 whole", time, "snack")
+    }
 
     @Test fun onboardingWalkthrough() {
         runBlocking { app.container.settings.setOnboarded(false) } // DataStore is a JVM singleton across Robolectric tests
@@ -183,6 +197,93 @@ class AppSmokeTest {
             compose.onNodeWithText("Restaurant card").performClick()
             waitText("For medical reasons")
             shot("17-restaurant-card")
+        }
+    }
+
+    @Test fun whatsNewShowsOnceAfterAnUpdate() {
+        onboarded()
+        runBlocking { app.container.settings.setNotesSeen("") } // as after updating from a version without notes
+        ActivityScenario.launch(MainActivity::class.java).also { scenario = it }.use {
+            waitText("what's new")
+            shot("02-whats-new")
+            compose.onNodeWithText("Got it").performClick()
+            compose.waitUntil(10_000) { compose.onAllNodesWithText("what's new", substring = true).fetchSemanticsNodes().isEmpty() }
+            assertEquals(WhatsNew.load(app).first().id, runBlocking { app.container.settings.current().notesSeen })
+        }
+    }
+
+    @Test fun editAFoodEntryThenDeleteItAndUndo() {
+        onboarded()
+        val id = logBanana()
+        ActivityScenario.launch(MainActivity::class.java).also { scenario = it }.use {
+            waitText("Log BM")
+            settle()
+            waitText("Banana (ripe)")
+            compose.onAllNodesWithText("Banana (ripe)").onFirst().performClick()
+            waitText("Edit Banana")
+            compose.onNodeWithText("2 whole").performClick()
+            shot("07-edit-food")
+            compose.onNodeWithText("Save").performClick()
+            compose.waitUntil(10_000) { food(id)?.grams == 236.0 }
+            waitText("Tap anything to change")
+
+            compose.onAllNodesWithText("Banana (ripe)").onFirst().performClick()
+            waitText("Edit Banana")
+            compose.onNodeWithText("Delete").performClick()
+            compose.waitUntil(10_000) { food(id) == null }
+            waitText("Deleted Banana")
+            compose.onNodeWithText("Undo").performClick()
+            compose.waitUntil(10_000) { food(id) != null }
+            assertEquals(236.0, food(id)!!.grams, 0.01)
+        }
+    }
+
+    @Test fun lookBackAndAddToAnEarlierDay() {
+        onboarded()
+        val repo = app.container.repo
+        ActivityScenario.launch(MainActivity::class.java).also { scenario = it }.use {
+            waitText("Log BM")
+            settle()
+            compose.onNodeWithContentDescription("Earlier day").performClick()
+            waitText("Yesterday")
+            waitText("Back to today")
+            shot("08-yesterday")
+            compose.onNodeWithText("Food").performClick()
+            waitText("Add to ")
+            compose.onNodeWithText("Type a food, dish or product").performTextInput("banana")
+            waitText("Banana (ripe)")
+            compose.onAllNodesWithText("Banana (ripe)").onFirst().performClick()
+            waitText("Log it")
+            compose.onNodeWithText("Log it").performClick()
+            waitText("Adding to ")
+            shot("09-log-earlier-day")
+            compose.onAllNodesWithText("Log it").onFirst().performClick()
+            waitText("Back to today")
+            val yesterday = repo.today() - 1
+            compose.waitUntil(10_000) {
+                runBlocking { app.container.db.food().betweenOnce(repo.startOf(yesterday), repo.startOf(yesterday + 1)) }.any { it.ref == "food:banana" }
+            }
+        }
+    }
+
+    @Test fun quickLogCanBeDeletedAndRestored() {
+        onboarded()
+        fun coffees() = runBlocking { app.container.db.events().allOnce() }.count { it.type == "coffee" }
+        val before = coffees()
+        ActivityScenario.launch(MainActivity::class.java).also { scenario = it }.use {
+            waitText("Log BM")
+            settle()
+            compose.onNodeWithText("+ Coffee").performClick()
+            waitText("Coffee logged")
+            compose.waitUntil(10_000) { coffees() == before + 1 }
+            compose.onAllNodesWithText("Coffee").onFirst().performClick()
+            waitText("Logged with a quick button")
+            shot("10-quick-edit")
+            compose.onNodeWithText("Delete").performClick()
+            compose.waitUntil(10_000) { coffees() == before }
+            waitText("Deleted coffee")
+            compose.onNodeWithText("Undo").performClick()
+            compose.waitUntil(10_000) { coffees() == before + 1 }
         }
     }
 

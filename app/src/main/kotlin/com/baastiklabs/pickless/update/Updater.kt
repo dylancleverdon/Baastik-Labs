@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings as AndroidSettings
+import com.baastiklabs.pickless.AppVisibility
 import com.baastiklabs.pickless.BuildConfig
 import com.baastiklabs.pickless.PicklessApp
 import com.baastiklabs.pickless.core.update.UpdateManifest
@@ -28,6 +29,10 @@ import java.io.File
  * `pickless-channel` release, download a newer APK from a `pickless-v*` release, check its SHA-256
  * and signing certificate, then install it. On Android 12+ that needs no tap; otherwise (or if the
  * system asks) a notification says "Update ready: tap to install".
+ *
+ * Installing closes the app, so a background check that finds an update while Pickless is on screen
+ * only downloads and verifies it ([State.Waiting]); it installs a minute after the app leaves the
+ * screen ([com.baastiklabs.pickless.work.Jobs.installWaitingUpdate]). "Check now" installs at once.
  */
 class Updater(private val context: Context) {
     sealed class State {
@@ -36,6 +41,7 @@ class Updater(private val context: Context) {
         data class UpToDate(val at: Long) : State()
         data class Downloading(val version: String) : State()
         data class Ready(val version: String) : State()
+        data class Waiting(val version: String) : State()
         data class Failed(val message: String) : State()
         data object NeedsPermission : State()
     }
@@ -85,6 +91,10 @@ class Updater(private val context: Context) {
                 apk.delete()
                 AppLog.w("update", "signer mismatch for ${m.version}")
                 return@withContext State.Failed("The download isn't signed by Pickless, so it wasn't installed.").also { _state.value = it }
+            }
+            if (!userAsked && AppVisibility.foreground) {
+                AppLog.i("update", "${m.version} is ready; it installs once Pickless is off the screen")
+                return@withContext State.Waiting(m.version).also { _state.value = it }
             }
             install(apk, m)
             State.Ready(m.version).also { _state.value = it }

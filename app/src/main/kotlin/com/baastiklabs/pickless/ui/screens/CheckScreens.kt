@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
@@ -31,6 +32,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -77,11 +79,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
 
+/** The Check tab; with [at], "add a food to an earlier day" (results open with that time preset). */
 @Composable
-fun CheckScreen() {
+fun CheckScreen(at: Long? = null) {
     val c = LocalContainer.current
     val nav = LocalNav.current
     val scope = rememberUiScope()
+    val atSuffix = at?.let { "?at=$it" } ?: ""
+    fun open(ref: String) = nav.navigate("result/${enc(ref)}$atSuffix")
     var query by rememberSaveable { mutableStateOf("") }
     val prefs by c.settings.prefs.collectAsState(initial = null)
     val custom by c.db.custom().all().collectAsState(initial = emptyList())
@@ -103,12 +108,16 @@ fun CheckScreen() {
     fun openProduct(p: ProductInput) = scope.launch {
         val key = p.code?.let { Gtin.key(it) } ?: "name:${UUID.randomUUID()}"
         c.products.save(key, p.copy(code = key))
-        nav.navigate("result/${enc("product:$key")}")
+        open("product:$key")
     }
 
     LazyColumn(Modifier.statusBarsPadding().padding(horizontal = 16.dp)) {
         item {
-            Text("Check a food", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 18.dp, bottom = 10.dp))
+            if (at == null) Text("Check a food", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 18.dp, bottom = 10.dp))
+            else Row(Modifier.padding(top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                Text("Add to ${java.time.Instant.ofEpochMilli(at).atZone(c.repo.zone).toLocalDate().format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d"))}", style = MaterialTheme.typography.headlineSmall)
+            }
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
                 placeholder = { Text("Type a food, dish or product") }, leadingIcon = { Icon(Icons.Filled.Search, null) },
@@ -116,7 +125,8 @@ fun CheckScreen() {
                 shape = RoundedCornerShape(16.dp),
             )
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (at != null) Hint("Find what you had, then Log it. (Scanning works too: scan from Check and change the time when you log it.)")
+            else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(onClick = { nav.navigate("scan?mode=product") }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.QrCodeScanner, null); Spacer(Modifier.width(6.dp)); Text("Scan") }
                 FilledTonalButton(onClick = { nav.navigate("label?code=&name=") }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.CameraAlt, null); Spacer(Modifier.width(6.dp)); Text("Label") }
                 FilledTonalButton(onClick = { nav.navigate("scan?mode=shopping") }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.ShoppingCart, null); Spacer(Modifier.width(6.dp)); Text("Shop") }
@@ -125,20 +135,20 @@ fun CheckScreen() {
         if (query.isBlank()) {
             val favRefs = prefs?.favorites ?: emptySet()
             if (favRefs.isNotEmpty() || favProducts.isNotEmpty() || custom.isNotEmpty()) item { SectionTitle("Favorites & your meals") }
-            items(custom.filter { it.favorite }, key = { "custom${it.id}" }) { cf -> Row1(cf.name, "Your meal") { nav.navigate("result/${enc("custom:${cf.id}")}") } }
-            items(favProducts, key = { "fp${it.key}" }) { p -> Row1(p.name, "Product", star = true) { nav.navigate("result/${enc("product:${p.key}")}") } }
-            items(favRefs.filter { it.startsWith("food:") }.toList(), key = { "ff$it" }) { ref -> Row1(c.kb[ref.removePrefix("food:")]?.name ?: ref, "Food", star = true) { nav.navigate("result/${enc(ref)}") } }
+            items(custom.filter { it.favorite }, key = { "custom${it.id}" }) { cf -> Row1(cf.name, "Your meal") { open("custom:${cf.id}") } }
+            items(favProducts, key = { "fp${it.key}" }) { p -> Row1(p.name, "Product", star = true) { open("product:${p.key}") } }
+            items(favRefs.filter { it.startsWith("food:") }.toList(), key = { "ff$it" }) { ref -> Row1(c.kb[ref.removePrefix("food:")]?.name ?: ref, "Food", star = true) { open(ref) } }
             if (recent.isNotEmpty()) item { SectionTitle("Recent") }
-            items(recent, key = { "r${it.ref}" }) { r -> Row1(r.name, refKind(r.ref)) { nav.navigate("result/${enc(r.ref)}") } }
+            items(recent, key = { "r${it.ref}" }) { r -> Row1(r.name, refKind(r.ref)) { open(r.ref) } }
             item { Hint("Tip: \"soy milk\" shows both kinds, because whole-bean and soy-protein soy milk score very differently.", Modifier.padding(top = 12.dp)) }
         } else {
             if (kbHits.isNotEmpty()) item { SectionTitle("Foods & dishes") }
             items(kbHits, key = { "kb${it.entry.id}" }) { h ->
-                Row1(h.entry.name, if (h.entry.kind == EntryKind.DISH) "Dish (typical recipe)" else h.entry.category.replace('-', ' ')) { nav.navigate("result/${enc("food:${h.entry.id}")}") }
+                Row1(h.entry.name, if (h.entry.kind == EntryKind.DISH) "Dish (typical recipe)" else h.entry.category.replace('-', ' ')) { open("food:${h.entry.id}") }
             }
             val mine = custom.filter { it.name.contains(query.trim(), ignoreCase = true) }
             if (mine.isNotEmpty()) item { SectionTitle("Your meals") }
-            items(mine, key = { "m${it.id}" }) { cf -> Row1(cf.name, "Your meal") { nav.navigate("result/${enc("custom:${cf.id}")}") } }
+            items(mine, key = { "m${it.id}" }) { cf -> Row1(cf.name, "Your meal") { open("custom:${cf.id}") } }
             item {
                 SectionTitle("Products") { if (searching) CircularProgressIndicator(Modifier.padding(4.dp).width(18.dp).height(18.dp), strokeWidth = 2.dp) }
                 if (!searching && online.isEmpty() && query.trim().length >= 3) Hint("No products found online (or you're offline).")
@@ -146,7 +156,7 @@ fun CheckScreen() {
             items(online, key = { "p${it.code ?: it.name}" }) { p -> Row1(p.name ?: "Product", listOfNotNull(p.brand, if (p.source == "usda") "US pack" else "Open Food Facts").joinToString(" · ")) { openProduct(p) } }
             item {
                 SectionTitle("Not finding it?")
-                OutlinedButton(onClick = { nav.navigate("result/${enc("guess:${query.trim()}")}") }, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { open("guess:${query.trim()}") }, modifier = Modifier.fillMaxWidth()) {
                     Text("Check \"${query.trim()}\" as typed (educated guess)")
                 }
             }
@@ -172,7 +182,7 @@ private fun Row1(title: String, subtitle: String, star: Boolean = false, onClick
 fun ScanScreen(mode: String) {
     val c = LocalContainer.current
     val nav = LocalNav.current
-    val snack = LocalSnack.current
+    val msg = LocalMessages.current
     val ctx = LocalContext.current
     val scope = rememberUiScope()
     val (granted, ask) = rememberCameraPermission()
@@ -194,10 +204,10 @@ fun ScanScreen(mode: String) {
                             c.settings.setEndpoint(raw)
                             val ok = c.suggestions.test(raw)
                             vibrate(ctx, Buzz.GOOD)
-                            snack.showSnackbar(if (ok) "Connected to your suggestion sheet" else "Saved. The sheet didn't answer yet; suggestions will keep trying.")
+                            msg.show(if (ok) "Connected to your suggestion sheet" else "Saved. The sheet didn't answer yet; suggestions will keep trying.")
                             com.baastiklabs.pickless.work.Jobs.sendSuggestions(ctx)
                             nav.popBackStack()
-                        } else snack.showSnackbar("That QR code isn't the suggestion sheet's link")
+                        } else msg.show("That QR code isn't the suggestion sheet's link")
                         return@launch
                     }
                     when (val r = c.products.lookup(raw)) {

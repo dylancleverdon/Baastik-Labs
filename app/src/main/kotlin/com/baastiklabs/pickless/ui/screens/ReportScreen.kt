@@ -29,14 +29,14 @@ import kotlinx.coroutines.launch
 @Composable
 fun ReportScreen() {
     val c = LocalContainer.current
-    val snack = LocalSnack.current
+    val msg = LocalMessages.current
     val ctx = LocalContext.current
     val scope = rememberUiScope()
     val report by c.insights.report.collectAsState()
     var days by remember { mutableStateOf(30) }
     var busy by remember { mutableStateOf(false) }
     val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch { snack.showSnackbar(Exports.restore(ctx, c.repo, uri)); c.insights.refreshSoon() }
+        if (uri != null) scope.launch { msg.show(Exports.restore(ctx, c.repo, uri)); c.insights.refreshSoon() }
     }
     Page("Reports & backups") {
         item {

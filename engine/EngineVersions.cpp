@@ -354,7 +354,7 @@ namespace tutti
         // Live refuses a Set with a broken track group ("corrupt... Empty track group") and opens
         // an empty one instead. Earlier Tuttis could write those; fix them before Live sees them.
         if (const int fixed = als::repairGroups (set, map); fixed > 0)
-            log ("repaired " + std::to_string (fixed) + " broken track group(s) so Live can open the song");
+            log ("repaired " + std::to_string (fixed) + " problem(s) (broken track groups, repeated ids) so Live can open the song");
     }
 
     void Engine::reloadInto (const Json& meta)

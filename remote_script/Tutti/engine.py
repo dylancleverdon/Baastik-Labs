@@ -15,7 +15,7 @@ import time
 from . import livemodel as lm
 from .mirror import Mirror
 
-SCRIPT_VERSION = "10"   # the app asks people to restart Live when its script is newer
+SCRIPT_VERSION = "11"   # the app asks people to restart Live when its script is newer
 PROTOCOL = 1
 APPLY_BUDGET = 400          # entity writes per tick, so a big join doesn't freeze Live
 FULL_SCAN_EVERY = 4.0       # seconds: catch changes that have no listener (warp mode, gain...)
@@ -71,7 +71,9 @@ class Engine(object):
         self.dirty = set()
         self.out_ops = []
         self.unsent = []
-        self.queue = []      # incoming work: ("apply", ops) / ("reconcile", items)
+        self.queue = []      # incoming work: ("apply", ops, seq) / ("reconcile", items, seq)
+        self._emit_seq = 0   # counts ops this script sent, so queued work knows what came after it
+        self._recent_local = []  # (seq, entity id, prop keys) of ops sent while work was queued
         self.stale = {}
         self._listeners = []
         self._watched = set()
@@ -146,10 +148,18 @@ class Engine(object):
 
         if self.bound:
             try:
-                mine = set(self._automation)
-                self._run_queue()
-                self._automation = mine  # others' edits we just applied don't count as ours
+                # This person's own edits first: others' work queued before them mustn't
+                # overwrite them in Live before they've been read.
                 self._process_dirty()
+                if self.queue:
+                    mine = set(self._automation)
+                    view = self._view_state()
+                    self._run_queue()
+                    self._restore_view(view)
+                    self._automation = mine  # others' edits we just applied don't count as ours
+                    self._process_dirty()
+                if not self.queue:
+                    self._recent_local = []
                 now = self.clock()
                 if now - self._last_full_scan > FULL_SCAN_EVERY:
                     self._last_full_scan = now
@@ -319,6 +329,47 @@ class Engine(object):
 
     def _emit(self, op):
         self.out_ops.append(op)
+        self._emit_seq += 1
+        if op.get("k") in ("s", "c"):
+            self._recent_local.append((self._emit_seq, op.get("id"), set((op.get("v") or {}).keys())))
+
+    def _note_in_live(self, eid):
+        """Notes aren't in self.live: they're mapped per clip in self.notes."""
+        if self.mirror.type_of(eid) != "note":
+            return False
+        return eid in self.notes.get(self.mirror.parent(eid), {}).values()
+
+    def _view_state(self):
+        view = lm.safe(lambda: self.song.view)
+        if view is None:
+            return None
+        return dict((k, lm.safe(lambda k=k: getattr(view, k)))
+                    for k in ("selected_track", "selected_scene", "detail_clip"))
+
+    def _restore_view(self, state):
+        """Creating tracks or clips for others moves Live's selection (and closes the clip being
+        edited): put back what this person had selected, if it's still there."""
+        if not state:
+            return
+        view = lm.safe(lambda: self.song.view)
+        if view is None:
+            return
+        for k in ("selected_track", "selected_scene", "detail_clip"):
+            old = state.get(k)
+            if old is None or lm.safe(lambda k=k: getattr(view, k)) == old:
+                continue
+            if lm.safe(lambda: old.name, None) is None:
+                continue  # deleted meanwhile
+            lm.safe(lambda k=k: setattr(view, k, old))
+
+    def _newer_local_keys(self, eid, since):
+        """Props of eid this person changed after queued work arrived: the app hadn't seen those
+        edits when it sent the work, and they're sequenced after it, so they win."""
+        keys = set()
+        for seq, i, k in self._recent_local:
+            if seq > since and i == eid:
+                keys |= k
+        return keys
 
     # ------------------------------------------------------------------ messages from the app
 
@@ -357,9 +408,9 @@ class Engine(object):
         elif t == "unbind":
             self.unbind()
         elif t == "apply":
-            self.queue.append(("apply", m.get("ops") or []))
+            self.queue.append(("apply", m.get("ops") or [], self._emit_seq))
         elif t == "reconcile":
-            self.queue.append(("reconcile", m.get("items") or []))
+            self.queue.append(("reconcile", m.get("items") or [], self._emit_seq))
         elif t == "structure":
             path_map, notes_map = self.structure_map()
             self.bridge.send({"type": "structure", "map": path_map, "notes": notes_map, "req": m.get("req")})
@@ -829,20 +880,20 @@ class Engine(object):
     def _run_queue(self):
         budget = APPLY_BUDGET
         while self.queue and budget > 0:
-            kind, items = self.queue[0]
+            kind, items, since = self.queue[0]
             take = items[:budget]
             rest = items[budget:]
             if kind == "apply":
-                self._apply_ops(take)
+                self._apply_ops(take, since)
             else:
                 self._reconcile(take)
             budget -= len(take)
             if rest:
-                self.queue[0] = (kind, rest)
+                self.queue[0] = (kind, rest, since)
             else:
                 self.queue.pop(0)
 
-    def _apply_ops(self, ops):
+    def _apply_ops(self, ops, since=None):
         note_adds = {}
         for op in ops:
             k = op.get("k")
@@ -860,9 +911,16 @@ class Engine(object):
                 elif k == "s":
                     if not self.mirror.has(eid):
                         continue
-                    self.mirror.set(eid, op.get("v") or {})
-                    if eid in self.live:
-                        self._write_props(eid, op.get("v") or {})
+                    v = op.get("v") or {}
+                    if since is not None:
+                        mine = self._newer_local_keys(eid, since)
+                        if mine:
+                            v = dict((key, val) for key, val in v.items() if key not in mine)
+                            if not v:
+                                continue
+                    self.mirror.set(eid, v)
+                    if eid in self.live or self._note_in_live(eid):
+                        self._write_props(eid, v)
                     else:
                         self._realize(eid)
                 elif k == "r":
@@ -884,7 +942,7 @@ class Engine(object):
                     i = e["id"]
                     if self.mirror.has(i):
                         self.mirror.replace(i, e.get("v") or {})
-                        if i in self.live:
+                        if i in self.live or self._note_in_live(i):
                             self._write_props(i, e.get("v") or {})
                         elif e["t"] == "note":
                             self._add_notes(e["p"], [i])
@@ -1212,7 +1270,7 @@ class Engine(object):
     def _write_props(self, eid, props):
         etype = self.mirror.type_of(eid)
         obj = self.live.get(eid)
-        if obj is None:
+        if obj is None and etype != "note":  # notes are found through their clip, below
             return
         if etype == "song":
             lm.write_song(self.song, props)

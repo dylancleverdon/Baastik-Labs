@@ -512,7 +512,7 @@ def test_hello_says_which_script_version_is_running():
     song = demo_song()
     bridge = FakeBridge()
     Engine(song, Live.Application.Application(song), Live, bridge).tick()
-    assert bridge.take("hello")[0]["script"] == "10"
+    assert bridge.take("hello")[0]["script"] == "11"
 
 
 def test_hello_names_the_open_set_so_the_app_knows_live_opened_its_file():
@@ -717,3 +717,55 @@ def test_a_track_deleted_behind_tuttis_back_is_made_again():
     assert vox not in b.live
     assert b._realize_all() >= 1
     assert [t.name for t in song_b.tracks] == [t.name for t in song_a.tracks]
+
+
+def test_a_note_just_moved_here_isnt_undone_by_older_work_from_others():
+    e, song, bridge, _ = make_engine(demo_song())
+    capture(e)
+    clip = song.tracks[0].arrangement_clips[0]
+    nid = clip.ui_add_note(42, 0.5, 0.25)
+    e.tick()
+    note_entity = bridge.ops()[0]["id"]
+    # Someone else's change to the same note is already on its way when this person moves it.
+    bridge.inbox.append({"type": "apply", "ops": [{"k": "s", "id": note_entity, "v": {"t": 3.0, "v": 90}}]})
+    clip.ui_move_note(nid, 1.5)
+    e.tick()
+    assert clip._notes[nid].start_time == 1.5           # this person's move stays
+    assert clip._notes[nid].velocity == 90               # the rest of their change lands
+    assert {"k": "s", "id": note_entity, "v": {"t": 1.5}} in bridge.ops()
+    assert e.mirror.props(note_entity)["t"] == 1.5
+
+
+def test_tracks_made_for_others_keep_this_persons_selection():
+    e, song, bridge, _ = make_engine(demo_song())
+    capture(e)
+    clip = song.tracks[1].arrangement_clips[0]
+    song.view.selected_track = song.tracks[1]
+    song.view.detail_clip = clip
+    e.tick()
+    bridge.ops()
+    bridge.inbox.append({"type": "apply", "ops": [
+        {"k": "c", "id": "enewtrack0000001", "t": "track", "p": "song", "v": {"kind": "midi", "name": "Keys", "pos": 0.5}}]})
+    e.tick()
+    assert any(t.name == "Keys" for t in song.tracks)
+    assert song.view.selected_track is song.tracks[[t.name for t in song.tracks].index("Bass")]
+    assert song.view.detail_clip is clip
+
+
+def test_others_changes_to_a_note_reach_live_and_stay():
+    a, song_a, b, song_b, _ = joined_pair()
+    hub = Hub([a, b])
+    clip_a = song_a.tracks[0].arrangement_clips[0]
+    clip_b = song_b.tracks[0].arrangement_clips[0]
+    nid = sorted(clip_a._notes)[0]
+    clip_a.ui_move_note(nid, 3.75)
+    clip_a._notes[nid].velocity = 70.0
+    clip_a._notify("notes")
+    hub.pump()
+    want = sorted((n.start_time, n.velocity) for n in clip_a._notes.values())
+    assert sorted((n.start_time, n.velocity) for n in clip_b._notes.values()) == want
+    # A later full scan on B finds nothing to send back.
+    b._last_full_scan = -1e9
+    hub.pump()
+    assert sorted((n.start_time, n.velocity) for n in clip_a._notes.values()) == want
+    assert sorted((n.start_time, n.velocity) for n in clip_b._notes.values()) == want

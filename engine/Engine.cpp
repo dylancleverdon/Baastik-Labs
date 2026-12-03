@@ -849,7 +849,7 @@ namespace tutti
     {
         // The Remote Script this app ships (remote_script/Tutti/engine.py SCRIPT_VERSION). Live loads
         // scripts only when it starts, so after an update it may still run the old one.
-        constexpr const char* kRemoteScriptVersion = "10";
+        constexpr const char* kRemoteScriptVersion = "11";
     }
 
     bool Engine::liveScriptOutdated() const
@@ -886,6 +886,7 @@ namespace tutti
 
     bool Engine::songOpenInLive()
     {
+        bool waitedLong = false; // just gave up waiting for Live to open another Set
         if (openedAt > 0)
         {
             const auto doc = str (liveHello, "doc");
@@ -905,6 +906,7 @@ namespace tutti
             {
                 strictMatchLogged = true;
                 log ("Live hasn't opened another Set since Tutti asked it to; checking the open one closely");
+                waitedLong = liveLink != 0;
             }
         }
         const bool strict = openedAt > 0;
@@ -931,7 +933,10 @@ namespace tutti
         int fileTracks = 0;
         for (const auto& t : entry.second)
             fileTracks += (t.kind != "return" && t.kind != "master") ? 1 : 0;
-        return score >= 0.999 && integer (fp, "n") == fileTracks;
+        const bool ours = score >= 0.999 && integer (fp, "n") == fileTracks;
+        if (! ours && waitedLong)
+            notice ("Live hasn't opened the song yet. If Live is showing a message, answer it, then use Open the song.");
+        return ours;
     }
 
     void Engine::bindLive()

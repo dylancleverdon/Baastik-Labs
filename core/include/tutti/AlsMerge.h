@@ -56,8 +56,13 @@ namespace tutti::als
     // Makes the track groups in a Set valid for Live, which refuses to open a Set with an empty
     // group ("corrupt... Empty track group"): members that point at a group that isn't there
     // leave it, each group's members follow it, and groups left with no members are removed.
+    // Also gives clashing pointee ids fresh numbers (see repairPointees).
     // Returns how many things it fixed.
     int repairGroups (juce::XmlElement& set);
+    // Live calls a Set with the same pointee id (automation/modulation targets, track pointees,
+    // MIDI controller targets) used twice corrupt. Gives every repeat a fresh id, moving the
+    // automation pointers inside its track along. Returns how many ids it changed.
+    int repairPointees (juce::XmlElement& set);
     // The same, also moving the structure map's track paths to where those tracks ended up.
     int repairGroups (juce::XmlElement& set, Json& map);
 

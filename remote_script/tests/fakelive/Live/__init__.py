@@ -656,6 +656,7 @@ class FakeSong(_Listenable, _Data):
         tracks.insert(index, track)
         self.__dict__["_tracks"] = tracks
         self._notify("tracks")
+        self.view.selected_track = track  # Live selects a track it just made
         return track
 
     def create_midi_track(self, index=-1):

@@ -1,6 +1,8 @@
 #include "tutti/AlsMerge.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <functional>
+#include <set>
 
 using namespace tutti;
 
@@ -196,4 +198,51 @@ TEST_CASE ("A group renumbered by an earlier Tutti gets its members back", "[mer
     CHECK (tracks->getChildElement (1)->getChildByName ("TrackGroupId")->getIntAttribute ("Value") == 50);
     CHECK (tracks->getChildElement (2)->getChildByName ("TrackGroupId")->getIntAttribute ("Value") == 50);
     CHECK (map["T3/D0"] == "ed");
+}
+
+TEST_CASE ("Repeated pointee ids are renumbered so Live doesn't call the Set corrupt", "[merge]")
+{
+    // What a merge could write before: a track brought in from someone else's save kept ids
+    // (its track pointees, MIDI controller targets) that a track here already used.
+    const juce::String extra = "<DeviceChain><MainSequencer><Pointee Id=\"120\"/></MainSequencer></DeviceChain>"
+                               "<ControllerTargets.0 Id=\"121\"/>";
+    auto withExtras = [&] (const char* tag, int id, const char* name, int target) {
+        return track (tag, id, name, target, ev (1)).replace ("</" + juce::String (tag) + ">", extra + "</" + tag + ">");
+    };
+    auto s = set (withExtras ("MidiTrack", 8, "Drums", 101) + withExtras ("AudioTrack", 9, "Vox", 101), 102);
+    CHECK (als::repairPointees (*s) == 3);
+    std::set<int> ids;
+    int count = 0, maxId = 0;
+    std::function<void (juce::XmlElement&)> walk = [&] (juce::XmlElement& e) {
+        const auto tag = e.getTagName();
+        if (e.hasAttribute ("Id") && (tag.endsWith ("Target") || tag == "Pointee" || tag.startsWith ("ControllerTargets.")))
+        {
+            ids.insert (e.getIntAttribute ("Id"));
+            maxId = std::max (maxId, e.getIntAttribute ("Id"));
+            ++count;
+        }
+        for (auto* c : e.getChildIterator())
+            walk (*c);
+    };
+    walk (*s);
+    CHECK ((int) ids.size() == count);
+    auto* liveSet = s->getChildByName ("LiveSet");
+    CHECK (liveSet->getChildByName ("NextPointeeId")->getIntAttribute ("Value") > maxId);
+    // Vox's volume automation follows its renumbered target.
+    auto* vox = liveSet->getChildByName ("Tracks")->getChildElement (1);
+    const int volume = vox->getChildByName ("DeviceChain")->getChildByName ("Mixer")->getChildByName ("Volume")
+                           ->getChildByName ("AutomationTarget")->getIntAttribute ("Id");
+    CHECK (volume != 101);
+    CHECK (vox->toString().contains ("<PointeeId Value=\"" + juce::String (volume) + "\""));
+    CHECK (als::repairPointees (*s) == 0);
+}
+
+TEST_CASE ("A track taken from someone else's save gets fresh pointee ids", "[merge]")
+{
+    auto s = set (track ("MidiTrack", 8, "Drums", 101, ev (1)).replace ("</MidiTrack>", "<Pointee Id=\"150\"/></MidiTrack>"), 160);
+    auto theirs = juce::parseXML (track ("AudioTrack", 9, "Vox", 101, ev (1)).replace ("</AudioTrack>", "<Pointee Id=\"150\"/></AudioTrack>"));
+    auto copy = als::importTrack (*s, *theirs);
+    CHECK (copy->getChildByName ("Pointee")->getIntAttribute ("Id") >= 160);
+    s->getChildByName ("LiveSet")->getChildByName ("Tracks")->addChildElement (copy.release());
+    CHECK (als::repairPointees (*s) == 0);
 }

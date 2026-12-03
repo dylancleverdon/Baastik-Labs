@@ -62,16 +62,26 @@ namespace tutti::als
                 forEach (*c, fn);
         }
 
+        // Elements whose Id is a "pointee" id: one number space for the whole Set, which Live
+        // requires to be unique ("non unique pointee IDs").
+        bool isPointee (const juce::XmlElement& e)
+        {
+            if (! e.hasAttribute ("Id"))
+                return false;
+            const auto tag = e.getTagName();
+            return tag.endsWith ("Target") || tag == "Pointee" || tag.startsWith ("ControllerTargets.");
+        }
+
         int nextPointeeId (juce::XmlElement& set)
         {
+            int next = 0;
             if (auto* n = set.getChildByName ("NextPointeeId"))
-                return n->getIntAttribute ("Value");
-            int maxId = 0;
+                next = n->getIntAttribute ("Value");
             forEach (set, [&] (juce::XmlElement& e) {
-                if (e.getTagName().endsWith ("Target") && e.hasAttribute ("Id"))
-                    maxId = std::max (maxId, e.getIntAttribute ("Id"));
+                if (isPointee (e))
+                    next = std::max (next, e.getIntAttribute ("Id") + 1);
             });
-            return maxId + 1;
+            return next;
         }
 
         void setNextPointeeId (juce::XmlElement& set, int value)
@@ -158,13 +168,66 @@ namespace tutti::als
         }
     }
 
+    int repairPointees (juce::XmlElement& root)
+    {
+        auto* set = liveSet (root);
+        if (set == nullptr)
+            return 0;
+        int next = nextPointeeId (*set);
+        std::set<int> seen;
+        int fixes = 0;
+        // Each track is a unit: a clashing id gets a fresh number, and the pointers to it inside
+        // that same track follow (that's where Live's automation looks for them).
+        auto fixUnit = [&] (juce::XmlElement& unit, const std::function<bool (juce::XmlElement&)>& skip) {
+            std::map<int, int> renumbered;
+            std::function<void (juce::XmlElement&)> walk = [&] (juce::XmlElement& e) {
+                if (skip && skip (e))
+                    return;
+                if (isPointee (e))
+                {
+                    const int id = e.getIntAttribute ("Id");
+                    if (! seen.insert (id).second)
+                    {
+                        renumbered[id] = next;
+                        seen.insert (next);
+                        e.setAttribute ("Id", next++);
+                        ++fixes;
+                    }
+                }
+                for (auto* c : e.getChildIterator())
+                    walk (*c);
+            };
+            walk (unit);
+            if (renumbered.empty())
+                return;
+            std::function<void (juce::XmlElement&)> remap = [&] (juce::XmlElement& e) {
+                if (skip && skip (e))
+                    return;
+                if (e.hasTagName ("PointeeId"))
+                    if (auto it = renumbered.find (e.getIntAttribute ("Value")); it != renumbered.end())
+                        e.setAttribute ("Value", it->second);
+                for (auto* c : e.getChildIterator())
+                    remap (*c);
+            };
+            remap (unit);
+        };
+        auto* tracks = set->getChildByName ("Tracks");
+        fixUnit (*set, [tracks] (juce::XmlElement& e) { return &e == tracks; });
+        if (tracks != nullptr)
+            for (auto* t : tracks->getChildIterator())
+                fixUnit (*t, {});
+        if (fixes > 0)
+            setNextPointeeId (*set, next);
+        return fixes;
+    }
+
     int repairGroups (juce::XmlElement& root)
     {
+        int fixes = repairPointees (root);
         auto* set = liveSet (root);
         auto* tracks = set != nullptr ? set->getChildByName ("Tracks") : nullptr;
         if (tracks == nullptr)
-            return 0;
-        int fixes = 0;
+            return fixes;
         for (int pass = 0; pass < 16; ++pass)
         {
             std::vector<juce::XmlElement*> list, others;
@@ -305,7 +368,7 @@ namespace tutti::als
         int next = nextPointeeId (*set);
         std::map<juce::String, int> renumbered;
         forEach (*copy, [&] (juce::XmlElement& e) {
-            if (e.getTagName().endsWith ("Target") && e.hasAttribute ("Id"))
+            if (isPointee (e))
             {
                 renumbered[e.getStringAttribute ("Id")] = next;
                 e.setAttribute ("Id", next++);

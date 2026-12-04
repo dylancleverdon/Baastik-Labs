@@ -121,7 +121,7 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val c = app.container
         when (inputData.getString("kind")) {
             "checkin" -> if (c.db.checkins().get(c.repo.today()) == null) Notifications.checkIn(applicationContext)
-            "weekly" -> Notifications.weekly(applicationContext)
+            "weekly" -> Notifications.weekly(applicationContext, runCatching { c.insights.digest() }.onFailure { AppLog.e("weekly", "summary failed", it) }.getOrNull())
             "nudge" -> {
                 val recent = System.currentTimeMillis() - 2 * 3_600_000L
                 val logged = c.db.symptoms().allOnce().any { it.time > recent } || c.db.bm().allOnce().any { it.time > recent }

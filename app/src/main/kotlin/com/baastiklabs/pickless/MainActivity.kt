@@ -20,6 +20,8 @@ import kotlinx.coroutines.launch
 class MainActivity : FragmentActivity() {
     companion object {
         const val EXTRA_ROUTE = "route"
+        /** A notification to clear: a notification's buttons open the app without clearing it. */
+        const val EXTRA_CANCEL = "cancel_notification"
     }
 
     /** A screen to open, from a notification, the widget or Health Connect. */
@@ -50,6 +52,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun handle(intent: Intent?) {
+        intent?.getIntExtra(EXTRA_CANCEL, 0)?.takeIf { it != 0 }?.let { androidx.core.app.NotificationManagerCompat.from(this).cancel(it) }
         val route = intent?.getStringExtra(EXTRA_ROUTE)
             ?: if (intent?.action == "androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" || intent?.action == Intent.ACTION_VIEW_PERMISSION_USAGE) "privacy" else null
         if (route != null) routeRequests.value = route

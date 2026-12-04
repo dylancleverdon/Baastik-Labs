@@ -16,7 +16,29 @@ enum class Tier(val label: String, val rank: Int) {
 
 enum class FeatureKind { FOOD, INGREDIENT, FAMILY, AVOID, FODMAP, LIFESTYLE, PATTERN }
 
-data class EvidenceDay(val epochDay: Long, val eaten: List<String>, val bad: Boolean, val outcome: String, val lagHours: Double?)
+/** A meal with the suspect in it: when, and what was eaten. */
+data class EvidenceMeal(val time: Long, val names: List<String>)
+
+/** A BM in the hours after (the window the detective judges a day by). */
+data class EvidenceBm(val id: Long, val time: Long, val bristol: Int, val bad: Boolean)
+
+/** A symptom in the hours after a meal. */
+data class EvidenceSymptom(val id: Long, val time: Long, val type: String, val severity: Int)
+
+/**
+ * One day (or, for symptom suspects, one meal) with the suspect: what was eaten and what followed,
+ * so it can be checked by eye ("show me the days").
+ */
+data class EvidenceDay(
+    val epochDay: Long,
+    val eaten: List<String>,
+    val bad: Boolean,
+    val outcome: String,
+    val lagHours: Double?,
+    val meals: List<EvidenceMeal> = emptyList(),
+    val bms: List<EvidenceBm> = emptyList(),
+    val symptoms: List<EvidenceSymptom> = emptyList(),
+)
 
 data class Suspect(
     val key: String,
@@ -81,6 +103,8 @@ data class Report(
     val nextTest: NextTest?,
     val bmPattern: BmPattern,
     private val statsByKey: Map<String, Stat>,
+    /** Suspects (food and lifestyle) as the detective saw them a week earlier; null when not worked out. */
+    val weekAgo: List<Suspect>? = null,
 ) {
     data class Stat(val probHarm: Double, val ratio: Double, val exposed: Int, val bad: Int)
 
@@ -107,6 +131,8 @@ class Detective(
         const val DAY = 24 * HOUR
         private const val PRIOR_STRENGTH = 4.0
         private const val DRAWS = 3000
+        /** How many days "show me the days" lists per suspect. */
+        const val EVIDENCE_DAYS = 30
 
         fun kindOf(key: String): FeatureKind = when (key.substringBefore(':')) {
             "food" -> FeatureKind.FOOD
@@ -335,18 +361,29 @@ class Detective(
             val lags = rows.filter { s.key in it.features && it.bad && it.badTime != null }.mapNotNull { r ->
                 r.firstExposure[s.key]?.let { (r.badTime!! - it).toDouble() / HOUR }?.takeIf { it > 0 }
             }.sorted()
-            val evidence = rows.filter { s.key in it.features }.sortedByDescending { it.day }.take(14).map { r ->
-                val eaten = diary.meals.filter { diary.dayOf(it.time) == r.day && (s.key in it.keys || s.key.startsWith("avoid:") && s.key.removePrefix("avoid:") in it.avoidHits) }.flatMap { it.names }.distinct().take(4)
+            val evidence = rows.filter { s.key in it.features }.sortedByDescending { it.day }.take(EVIDENCE_DAYS).map { r ->
+                val meals = diary.meals.filter { diary.dayOf(it.time) == r.day && mealShows(s.key, it, diary) }.sortedBy { it.time }
                 val lag = r.firstExposure[s.key]?.let { t -> r.badTime?.let { (it - t).toDouble() / HOUR } }
-                EvidenceDay(r.day, eaten, r.bad, if (r.bad) "${r.badDesc}${lag?.let { " ${it.toInt()}h later" } ?: ""}" else "no bad BM after", lag)
+                // The same window the day was judged by (from an hour after the day's first meal), so a bad
+                // day always shows its bad BM, even one that came before the suspect was eaten.
+                val after = diary.bms.filter { it.time in (r.firstMeal + HOUR)..(diary.startOfDay(r.day + 1) + 18 * HOUR) }.sortedBy { it.time }.take(8)
+                EvidenceDay(
+                    r.day, meals.flatMap { it.names }.distinct().take(4), r.bad,
+                    if (r.bad) "${r.badDesc}${lag?.let { " ${it.toInt()}h later" } ?: ""}" else "no bad BM after", lag,
+                    meals = meals.map { EvidenceMeal(it.time, it.names.distinct()) },
+                    bms = after.map { EvidenceBm(it.id, it.time, it.bristol, badBm.isBad(it)) },
+                )
             }
+            // Other names for the same thing (a dish and the food it's logged as) aren't news.
+            val own = label(s.key)
+            fun others(keys: Collection<String>) = keys.map { label(it) }.filter { it != own }.distinct()
             val sus = Suspect(
-                key = s.key, label = label(s.key), kind = kindOf(s.key), tier = tier(s), probHarm = s.probHarm, ratio = s.ratio,
+                key = s.key, label = own, kind = kindOf(s.key), tier = tier(s), probHarm = s.probHarm, ratio = s.ratio,
                 exposedDays = s.exposed, badAfter = s.bad, exposedRate = s.exposedRate, baselineRate = s.baselineRate,
                 typicalLagHours = lags.takeIf { it.isNotEmpty() }?.let { it[it.size / 2] },
-                sameAs = same.map { label(it.key) }.distinct().take(5),
-                includes = explainedBy.filterValues { it == s.key }.keys.map { label(it) }.take(6),
-                tangledWith = tangled.map { label(it.key) }.take(3),
+                sameAs = others(same.map { it.key }).take(5),
+                includes = others(explainedBy.filterValues { it == s.key }.keys).take(6),
+                tangledWith = others(tangled.map { it.key }).take(3),
                 separation = separation, evidence = evidence,
             )
             if (sus.kind == FeatureKind.LIFESTYLE) lifestyle += sus else suspects += sus
@@ -356,14 +393,16 @@ class Detective(
             .sortedByDescending { it.exposed }.take(20).map { SafeFood(it.key, label(it.key), it.exposed, it.bad) }
 
         val symptomSuspects = symptomAnalysis(diary, now)
-        val quality = quality(diary, now, rows, if (withStability) suspects else null)
+        val before = if (withStability) analyzeInternal(diary.until(now - 7 * DAY), now - 7 * DAY, withStability = false) else null
+        val quality = quality(diary, now, rows, if (withStability) suspects else null, before)
         val nextTest = suspects.firstOrNull { it.tangledWith.isNotEmpty() && it.tier.rank >= Tier.WEAK.rank }?.let {
             NextTest(it.key, it.label, "${it.label} keeps showing up with ${it.tangledWith.first()}, so Pickless can't tell which one it is. Test ${it.label.lowercase()} on its own.")
         } ?: suspects.firstOrNull { it.tier == Tier.WEAK || it.tier == Tier.MODERATE }?.let {
             NextTest(it.key, it.label, "A planned 3-day test would confirm whether ${it.label.lowercase()} is really a trigger.")
         }
         return Report(now, suspects.take(15), lifestyle, symptomSuspects, safe, quality, if (n == 0) 0.0 else badDays.toDouble() / n, n,
-            nextTest, bmPattern(diary), byKey.mapValues { (_, s) -> Report.Stat(s.probHarm, s.ratio, s.exposed, s.bad) })
+            nextTest, bmPattern(diary), byKey.mapValues { (_, s) -> Report.Stat(s.probHarm, s.ratio, s.exposed, s.bad) },
+            weekAgo = before?.let { it.suspects + it.lifestyle })
     }
 
     private fun separate(rows: List<DayRow>, a: String, b: String): String? {
@@ -397,16 +436,26 @@ class Detective(
                 else -> Tier.NONE
             }
             if (tier == Tier.NONE) continue
+            val evidence = ex.sortedByDescending { it.time }.take(EVIDENCE_DAYS).map { m ->
+                val after = significant.filter { it.time in (m.time + HOUR / 2)..(m.time + 8 * HOUR) }.sortedBy { it.time }
+                val lag = after.firstOrNull()?.let { (it.time - m.time).toDouble() / HOUR }
+                EvidenceDay(
+                    diary.dayOf(m.time), m.names.distinct().take(4), after.isNotEmpty(),
+                    after.firstOrNull()?.let { "${it.type} ${lag!!.toInt()}h later" } ?: "nothing within 8 hours", lag,
+                    meals = listOf(EvidenceMeal(m.time, m.names.distinct())),
+                    symptoms = after.map { EvidenceSymptom(it.id, it.time, it.type, it.severity) },
+                )
+            }
             out += Suspect(
                 key = f, label = label(f), kind = kindOf(f), tier = tier, probHarm = s.probHarm, ratio = s.ratio, exposedDays = s.exposed,
                 badAfter = s.bad, exposedRate = s.exposedRate, baselineRate = s.baselineRate, typicalLagHours = null, sameAs = emptyList(),
-                tangledWith = emptyList(), separation = null, evidence = emptyList(), outcome = "bloating, pain or gas within 8 hours",
+                tangledWith = emptyList(), separation = null, evidence = evidence, outcome = "bloating, pain or gas within 8 hours",
             )
         }
         return out.sortedByDescending { it.probHarm }.take(8)
     }
 
-    private fun quality(diary: Diary, now: Long, rows: List<DayRow>, suspects: List<Suspect>?): DataQuality {
+    private fun quality(diary: Diary, now: Long, rows: List<DayRow>, suspects: List<Suspect>?, before: Report?): DataQuality {
         val loggedDays = diary.meals.map { diary.dayOf(it.time) }.toSet()
         val checkins = diary.days.filter { it.checkedIn }.map { it.epochDay }.toSet()
         val bmDays = diary.bms.map { diary.dayOf(it.time) }.toSet()
@@ -418,8 +467,7 @@ class Detective(
         val completeness = if (window.isEmpty()) 0.0 else complete.toDouble() / window.size
         val rated = diary.bms.size
         val bad = diary.bms.count { badBm.isBad(it) }
-        val stable = if (suspects == null) true else {
-            val before = analyzeInternal(diary.until(now - 7 * DAY), now - 7 * DAY, withStability = false)
+        val stable = if (suspects == null || before == null) true else {
             // Stable when the current top suspect was already near the top a week ago (or there is none either time).
             val top = suspects.firstOrNull { it.tier.rank >= Tier.WEAK.rank }?.key
             val earlier = before.suspects.filter { it.tier.rank >= Tier.EARLY.rank }.take(3).map { it.key }
@@ -524,6 +572,18 @@ class Detective(
             else -> "Most likely: ${culprits.first().label.lowercase()}${culprits.getOrNull(1)?.let { " or ${it.label.lowercase()}" } ?: ""}."
         }
         return Explanation(bm, bad, culprits, life.distinctBy { it.key }, summary)
+    }
+
+    /** Whether [m] is one of the meals that gave a day the feature [key] (for showing the evidence). */
+    private fun mealShows(key: String, m: MealLog, diary: Diary): Boolean = when {
+        key in m.keys -> true
+        key.startsWith("avoid:") -> key.removePrefix("avoid:") in m.avoidHits
+        // A high day can come from several smaller meals: show every meal that added a fair share.
+        key.startsWith("fodmap:") -> (m.fodmapUnits[FodmapGroup.byId(key.removePrefix("fodmap:"))] ?: 0.0) >= 0.3
+        key == "pattern:late-meal" -> diary.hourOf(m.time) >= 21
+        key == "pattern:big-meal" -> m.grams >= 800 || m.names.size >= 5
+        key == "pattern:high-fodmap-day" -> m.fodmapUnits.values.any { it >= 0.3 }
+        else -> false
     }
 
     private fun featureInMeal(key: String, m: MealLog): Boolean = when {

@@ -413,7 +413,10 @@ fun SettingsScreen() {
             ChoiceRow(listOf(19 to "7 pm", 20 to "8 pm", 21 to "9 pm", 22 to "10 pm"), p.checkinHour, { h -> scope.launch { c.settings.setCheckinTime(h, 30); Jobs.scheduleCheckIn(ctx, h, 30) } })
             ToggleRow("Nudge after meals", p.nudges, { on -> scope.launch { c.settings.setNudges(on, p.nudgeHours) } }, "A \"how's your gut?\" a few hours after logging a meal")
             if (p.nudges) ChoiceRow(listOf(2 to "2 h", 3 to "3 h", 4 to "4 h"), p.nudgeHours, { h -> scope.launch { c.settings.setNudges(true, h) } })
-            ToggleRow("Weekly check-in reminder", p.weeklyReminder, { on -> scope.launch { c.settings.setWeekly(on); Jobs.scheduleAll(ctx, p.checkinHour, p.checkinMinute, on) } })
+            ToggleRow(
+                "Sunday summary", p.weeklyReminder, { on -> scope.launch { c.settings.setWeekly(on); Jobs.scheduleAll(ctx, p.checkinHour, p.checkinMinute, on) } },
+                hint = "Sunday evening: bad BMs this week against last, how the suspects moved, the next step, and the weekly check-in.",
+            )
         }
         item {
             SectionTitle("Nicotine")

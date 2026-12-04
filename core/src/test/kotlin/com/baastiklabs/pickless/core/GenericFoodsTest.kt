@@ -205,4 +205,16 @@ class GenericFoodsTest {
         assertTrue(foods.search("").isEmpty())
         assertTrue(foods.search("zzyzx").isEmpty())
     }
+
+    @Test fun dishesByName() {
+        assertEquals("Tiramisu", foods.dish("Tiramisu")?.name)
+        assertEquals("Shrimp scampi", foods.dish("House Shrimp Scampi")?.name)
+        assertEquals("Pot pie, chicken", foods.dish("Chicken pot pie")?.name)
+        assertEquals(null, foods.dish("Chef's Special"))
+        // A sandwich or a cheese version is another dish.
+        assertTrue(foods.dish("Meatloaf")?.name?.contains("sandwich") != true, foods.dish("Meatloaf")?.name)
+        assertTrue(foods.dish("Gnocchi")?.name?.contains("cheese") != true, foods.dish("Gnocchi")?.name)
+        assertTrue(foods.dish("Caesar")?.name?.contains("dressing") != true, foods.dish("Caesar")?.name)
+        assertEquals(null, foods.dish("zzzz"))
+    }
 }

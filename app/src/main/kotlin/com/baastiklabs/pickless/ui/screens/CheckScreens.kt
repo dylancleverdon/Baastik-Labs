@@ -16,14 +16,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Star
@@ -69,6 +72,8 @@ import com.baastiklabs.pickless.core.generic.GenericFood
 import com.baastiklabs.pickless.core.analysis.Verdict
 import com.baastiklabs.pickless.core.barcode.Gtin
 import com.baastiklabs.pickless.core.kb.EntryKind
+import com.baastiklabs.pickless.core.kb.SearchHit
+import com.baastiklabs.pickless.data.CustomFoodEntity
 import com.baastiklabs.pickless.data.RecentRef
 import com.baastiklabs.pickless.net.Lookup
 import com.baastiklabs.pickless.suggest.SuggestionBox
@@ -79,6 +84,87 @@ import com.baastiklabs.pickless.ui.theme.Pal
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
+
+/** What a search box finds: Pickless's foods and dishes, your meals, USDA's foods and (after a pause) products online. */
+class FoodSearch(
+    val query: String,
+    val kbHits: List<SearchHit>,
+    val mine: List<CustomFoodEntity>,
+    val usda: List<GenericFood>,
+    val online: List<ProductInput>,
+    val searching: Boolean,
+)
+
+/** Searches as [query] changes: the knowledge base at once, USDA's list after a short pause, products online after a longer one. */
+@Composable
+fun rememberFoodSearch(query: String, custom: List<CustomFoodEntity>): FoodSearch {
+    val c = LocalContainer.current
+    var online by remember { mutableStateOf<List<ProductInput>>(emptyList()) }
+    var searching by remember { mutableStateOf(false) }
+    var usda by remember { mutableStateOf<List<GenericFood>>(emptyList()) }
+    val q = query.trim()
+    LaunchedEffect(q) {
+        online = emptyList()
+        if (q.length < 3) return@LaunchedEffect
+        delay(650)
+        searching = true
+        online = runCatching { c.products.search(q) }.getOrDefault(emptyList())
+        searching = false
+    }
+    val kbHits = remember(q) { if (q.isEmpty()) emptyList() else c.kb.search(q, 20) }
+    LaunchedEffect(q) {
+        if (q.length < 2) { usda = emptyList(); return@LaunchedEffect }
+        delay(180)
+        usda = runCatching { c.repo.searchGeneric(q, kbHits.map { it.entry.id }.toSet()) }.getOrDefault(emptyList())
+    }
+    LaunchedEffect(Unit) { runCatching { c.repo.generic() } } // read USDA's list while typing starts
+    val mine = remember(q, custom) { if (q.isEmpty()) emptyList() else custom.filter { it.name.contains(q, ignoreCase = true) } }
+    return FoodSearch(q, kbHits, mine, usda, online, searching)
+}
+
+/**
+ * The search results, for a LazyColumn. [onPick] gets a ref ("food:…", "custom:…", "usda:…",
+ * "guess:…") and a name; online products go to [onProduct] first (they're saved before use).
+ */
+fun LazyListScope.foodSearchResults(
+    s: FoodSearch,
+    usdaAll: Boolean,
+    onShowAllUsda: () -> Unit,
+    onPick: (ref: String, name: String) -> Unit,
+    onProduct: (ProductInput) -> Unit,
+) {
+    if (s.kbHits.isNotEmpty()) item { SectionTitle("Foods & dishes") }
+    items(s.kbHits, key = { "kb${it.entry.id}" }) { h ->
+        Row1(h.entry.name, if (h.entry.kind == EntryKind.DISH) "Dish (typical recipe)" else h.entry.category.replace('-', ' ')) { onPick("food:${h.entry.id}", h.entry.name) }
+    }
+    if (s.mine.isNotEmpty()) item { SectionTitle("Your meals") }
+    items(s.mine, key = { "m${it.id}" }) { cf -> Row1(cf.name, "Your meal") { onPick("custom:${cf.id}", cf.name) } }
+    if (s.usda.isNotEmpty()) item { SectionTitle("More foods (USDA)") }
+    items(if (usdaAll) s.usda else s.usda.take(6), key = { "u${it.id}" }) { f ->
+        Row1(f.name, if (f.isRecipe) "As eaten · ${f.category.lowercase()}" else "USDA · ${f.category.lowercase()}") { onPick(f.ref, f.name) }
+    }
+    if (s.usda.size > 6 && !usdaAll) item {
+        TextButton(onClick = onShowAllUsda) { Text("Show ${s.usda.size - 6} more") }
+    }
+    item {
+        SectionTitle("Products") { if (s.searching) CircularProgressIndicator(Modifier.padding(4.dp).width(18.dp).height(18.dp), strokeWidth = 2.dp) }
+        if (!s.searching && s.online.isEmpty() && s.query.length >= 3) Hint("No products found online (or you're offline).")
+    }
+    items(s.online, key = { "p${it.code ?: it.name}" }) { p -> Row1(p.name ?: "Product", listOfNotNull(p.brand, if (p.source == "usda") "US pack" else "Open Food Facts").joinToString(" · ")) { onProduct(p) } }
+    item {
+        SectionTitle("Not finding it?")
+        OutlinedButton(onClick = { onPick("guess:${s.query}", s.query) }, modifier = Modifier.fillMaxWidth()) {
+            Text("Use \"${s.query}\" as typed (educated guess)")
+        }
+    }
+}
+
+/** Saves a product found online so it can be checked and logged offline; returns its ref. */
+suspend fun com.baastiklabs.pickless.Container.saveFound(p: ProductInput): String {
+    val key = p.code?.let { Gtin.key(it) } ?: "name:${UUID.randomUUID()}"
+    products.save(key, p.copy(code = key))
+    return "product:$key"
+}
 
 /** The Check tab; with [at], "add a food to an earlier day" (results open with that time preset). */
 @Composable
@@ -93,36 +179,12 @@ fun CheckScreen(at: Long? = null) {
     val custom by c.db.custom().all().collectAsState(initial = emptyList())
     val favProducts by c.db.products().favorites().collectAsState(initial = emptyList())
     var recent by remember { mutableStateOf<List<RecentRef>>(emptyList()) }
-    var online by remember { mutableStateOf<List<ProductInput>>(emptyList()) }
-    var searching by remember { mutableStateOf(false) }
-    var usda by remember { mutableStateOf<List<GenericFood>>(emptyList()) }
     var usdaAll by rememberSaveable(query) { mutableStateOf(false) }
     var favNames by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    val search = rememberFoodSearch(query, custom)
     LaunchedEffect(Unit) { recent = c.db.food().recentRefs(12) }
-    LaunchedEffect(query) {
-        online = emptyList()
-        if (query.trim().length < 3) return@LaunchedEffect
-        delay(650)
-        searching = true
-        online = runCatching { c.products.search(query.trim()) }.getOrDefault(emptyList())
-        searching = false
-    }
-    val kbHits = remember(query) { if (query.isBlank()) emptyList() else c.kb.search(query, 20) }
-    LaunchedEffect(query) {
-        val q = query.trim()
-        if (q.length < 2) { usda = emptyList(); return@LaunchedEffect }
-        delay(180)
-        usda = runCatching { c.repo.searchGeneric(q, kbHits.map { it.entry.id }.toSet()) }.getOrDefault(emptyList())
-    }
-    LaunchedEffect(Unit) { runCatching { c.repo.generic() } } // read USDA's list while you start typing
     LaunchedEffect(prefs?.favorites) {
         favNames = (prefs?.favorites ?: emptySet()).filter { it.startsWith("usda:") }.associateWith { c.repo.genericName(it) ?: "A USDA food" }
-    }
-
-    fun openProduct(p: ProductInput) = scope.launch {
-        val key = p.code?.let { Gtin.key(it) } ?: "name:${UUID.randomUUID()}"
-        c.products.save(key, p.copy(code = key))
-        open("product:$key")
     }
 
     LazyColumn(Modifier.statusBarsPadding().padding(horizontal = 16.dp)) {
@@ -140,11 +202,18 @@ fun CheckScreen(at: Long? = null) {
             )
             Spacer(Modifier.height(10.dp))
             if (at != null) Hint("Find what you had, then Log it. (Scanning works too: scan from Check and change the time when you log it.)")
-            else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = { nav.navigate("scan?mode=product") }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.QrCodeScanner, null); Spacer(Modifier.width(6.dp)); Text("Scan") }
-                FilledTonalButton(onClick = { nav.navigate("label?code=&name=") }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.CameraAlt, null); Spacer(Modifier.width(6.dp)); Text("Label") }
-                FilledTonalButton(onClick = { nav.navigate("scan?mode=shopping") }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.ShoppingCart, null); Spacer(Modifier.width(6.dp)); Text("Shop") }
+            else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(onClick = { nav.navigate("scan?mode=product") }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.QrCodeScanner, null); Spacer(Modifier.width(6.dp)); Text("Scan") }
+                    FilledTonalButton(onClick = { nav.navigate("label?code=&name=") }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.CameraAlt, null); Spacer(Modifier.width(6.dp)); Text("Label") }
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(onClick = { nav.navigate("menu") }, modifier = Modifier.weight(1f)) { Icon(Icons.AutoMirrored.Filled.MenuBook, null); Spacer(Modifier.width(6.dp)); Text("Menu") }
+                    FilledTonalButton(onClick = { nav.navigate("scan?mode=shopping") }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.ShoppingCart, null); Spacer(Modifier.width(6.dp)); Text("Shop") }
+                }
             }
+            TextButton(onClick = { nav.navigate("plate" + (at?.let { "?at=$it" } ?: "")) }) { Icon(Icons.Filled.Restaurant, null, Modifier.width(18.dp)); Spacer(Modifier.width(6.dp)); Text("Had several foods? Log them as one plate") }
         }
         if (query.isBlank()) {
             val favRefs = prefs?.favorites ?: emptySet()
@@ -157,40 +226,16 @@ fun CheckScreen(at: Long? = null) {
             items(recent, key = { "r${it.ref}" }) { r -> Row1(r.name, refKind(r.ref)) { open(r.ref) } }
             item { Hint("Tip: \"soy milk\" shows both kinds, because whole-bean and soy-protein soy milk score very differently.", Modifier.padding(top = 12.dp)) }
         } else {
-            if (kbHits.isNotEmpty()) item { SectionTitle("Foods & dishes") }
-            items(kbHits, key = { "kb${it.entry.id}" }) { h ->
-                Row1(h.entry.name, if (h.entry.kind == EntryKind.DISH) "Dish (typical recipe)" else h.entry.category.replace('-', ' ')) { open("food:${h.entry.id}") }
-            }
-            val mine = custom.filter { it.name.contains(query.trim(), ignoreCase = true) }
-            if (mine.isNotEmpty()) item { SectionTitle("Your meals") }
-            items(mine, key = { "m${it.id}" }) { cf -> Row1(cf.name, "Your meal") { open("custom:${cf.id}") } }
-            if (usda.isNotEmpty()) item { SectionTitle("More foods (USDA)") }
-            items(if (usdaAll) usda else usda.take(6), key = { "u${it.id}" }) { f ->
-                Row1(f.name, if (f.isRecipe) "As eaten · ${f.category.lowercase()}" else "USDA · ${f.category.lowercase()}") { open(f.ref) }
-            }
-            if (usda.size > 6 && !usdaAll) item {
-                TextButton(onClick = { usdaAll = true }) { Text("Show ${usda.size - 6} more") }
-            }
-            item {
-                SectionTitle("Products") { if (searching) CircularProgressIndicator(Modifier.padding(4.dp).width(18.dp).height(18.dp), strokeWidth = 2.dp) }
-                if (!searching && online.isEmpty() && query.trim().length >= 3) Hint("No products found online (or you're offline).")
-            }
-            items(online, key = { "p${it.code ?: it.name}" }) { p -> Row1(p.name ?: "Product", listOfNotNull(p.brand, if (p.source == "usda") "US pack" else "Open Food Facts").joinToString(" · ")) { openProduct(p) } }
-            item {
-                SectionTitle("Not finding it?")
-                OutlinedButton(onClick = { open("guess:${query.trim()}") }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Check \"${query.trim()}\" as typed (educated guess)")
-                }
-            }
+            foodSearchResults(search, usdaAll, { usdaAll = true }, { ref, _ -> open(ref) }) { p -> scope.launch { open(c.saveFound(p)) } }
         }
         item { Spacer(Modifier.height(24.dp)) }
     }
 }
 
-private fun refKind(ref: String) = when (ref.substringBefore(':')) { "product" -> "Product"; "custom" -> "Your meal"; "guess" -> "Typed"; "usda" -> "Food (USDA)"; else -> "Food" }
+fun refKind(ref: String) = when (ref.substringBefore(':')) { "product" -> "Product"; "custom" -> "Your meal"; "guess" -> "Typed"; "usda" -> "Food (USDA)"; else -> "Food" }
 
 @Composable
-private fun Row1(title: String, subtitle: String, star: Boolean = false, onClick: () -> Unit) {
+fun Row1(title: String, subtitle: String, star: Boolean = false, onClick: () -> Unit) {
     ListItem(
         headlineContent = { Text(title) }, supportingContent = { Text(subtitle) },
         trailingContent = { if (star) Icon(Icons.Filled.Star, null, tint = MaterialTheme.colorScheme.secondary) },

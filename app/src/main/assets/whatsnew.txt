@@ -1,6 +1,15 @@
 # Pickless "What's new" notes, newest first. Each "## id" starts one update's notes; ids must be unique
 # and should never change once shipped. One line per change, written for the person using the app.
 
+## 2026-12-03-faster
+Your usual breakfast (or lunch, or dinner) shows up on Today: one tap logs it all, or tap a food to add just that.
+Log a whole plate at once: Check > "Had several foods?", one time and meal, with the plate's FODMAPs added up.
+Check a menu: Check > Menu, point at the menu, and dishes likely to hold your avoid foods or lots of FODMAPs are flagged.
+On a suspect, "Show me the days" lists each day's meals and the BMs after them. Tap a day to fix a logging mistake.
+Notification buttons: "Log BM", "Symptom" or "All good" right on the evening check-in and after-meal reminders.
+Sunday summary: bad BMs this week against last, how the suspects moved and the next step (also at the top of Insights).
+70 more restaurant dishes, from risotto, poutine, gumbo and birria to chicken marsala, shakshuka, bulgogi and paella.
+
 ## 2026-12-03-usda
 About 10,000 more foods from USDA, as Americans eat them: look under "More foods (USDA)" when you search.
 Each gets an avoid-list check and a FODMAP estimate from its typical recipe, and logs like any other food.

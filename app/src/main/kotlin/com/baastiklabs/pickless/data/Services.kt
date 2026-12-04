@@ -7,6 +7,8 @@ import com.baastiklabs.pickless.core.coach.Coach
 import com.baastiklabs.pickless.core.coach.Phase
 import com.baastiklabs.pickless.core.coach.Protocol
 import com.baastiklabs.pickless.core.detective.Detective
+import com.baastiklabs.pickless.core.detective.Digest
+import com.baastiklabs.pickless.core.detective.WeeklyDigest
 import com.baastiklabs.pickless.core.detective.Explanation
 import com.baastiklabs.pickless.core.detective.Report
 import com.baastiklabs.pickless.core.kb.AvoidItem
@@ -28,6 +30,9 @@ class Insights(private val repo: Repository, private val settings: Settings, pri
     val report: StateFlow<Report?> = _report
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy
+    private val _digest = MutableStateFlow<WeeklyDigest?>(null)
+    /** This week against last, from the same run as [report] (set first, so a screen that has the report has this too). */
+    val weekly: StateFlow<WeeklyDigest?> = _digest
     private var pending: Job? = null
 
     /** Recompute soon (coalesces bursts of logging). */
@@ -41,7 +46,10 @@ class Insights(private val repo: Repository, private val settings: Settings, pri
         try {
             val p = settings.current()
             val detective = Detective(repo.labeler(), p.badBmRule)
-            val r = detective.analyze(repo.diary(), System.currentTimeMillis())
+            val diary = repo.diary()
+            val now = System.currentTimeMillis()
+            val r = detective.analyze(diary, now)
+            _digest.value = runCatching { Digest.build(diary, now, r, p.badBmRule) }.onFailure { AppLog.e("detective", "weekly summary failed", it) }.getOrNull()
             _report.value = r
             r
         } catch (e: Exception) {
@@ -50,6 +58,12 @@ class Insights(private val repo: Repository, private val settings: Settings, pri
         } finally {
             _busy.value = false
         }
+    }
+
+    /** The Sunday summary (the last 7 days against the 7 before), freshly worked out. */
+    suspend fun digest(): WeeklyDigest? {
+        runCatching { refresh() }
+        return _digest.value
     }
 
     suspend fun explain(bmId: Long): Explanation? = withContext(Dispatchers.Default) {

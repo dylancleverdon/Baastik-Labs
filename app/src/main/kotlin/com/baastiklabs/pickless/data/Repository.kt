@@ -26,6 +26,13 @@ import com.baastiklabs.pickless.core.generic.GenericFood
 import com.baastiklabs.pickless.core.generic.GenericFoods
 import com.baastiklabs.pickless.core.generic.IngredientMapper
 import com.baastiklabs.pickless.core.kb.Portion
+import com.baastiklabs.pickless.core.habits.LoggedFood
+import com.baastiklabs.pickless.core.habits.Usual
+import com.baastiklabs.pickless.core.habits.UsualFood
+import com.baastiklabs.pickless.core.habits.Usuals
+import com.baastiklabs.pickless.core.menu.MenuDish
+import com.baastiklabs.pickless.core.menu.MenuRater
+import com.baastiklabs.pickless.core.menu.MenuRating
 import com.baastiklabs.pickless.net.Products
 import com.baastiklabs.pickless.net.WebLookup
 import com.baastiklabs.pickless.net.WebResult
@@ -212,6 +219,37 @@ class Repository(
     }
 
     fun features(e: FoodLogEntity): Features = runCatching { json.decodeFromString(Features.serializer(), e.featuresJson) }.getOrDefault(Features())
+
+    // ------------------------------------------------------------------ habits
+
+    /** What's usually eaten at this time of day (from the last four weeks), for one-tap logging. */
+    suspend fun usuals(now: Long = System.currentTimeMillis()): Usuals = withContext(Dispatchers.Default) {
+        val logs = db.food().betweenOnce(startOf(today() - Usual.WINDOW_DAYS), now + 86_400_000L)
+            .map { LoggedFood(it.ref, it.name, it.grams, it.portionLabel, it.meal, it.time, it.challengeDose) }
+        Usual.suggest(logs, now, zone).also { lastUsuals = Triple(epochDay(now), it.meal, it) }
+    }
+
+    @Volatile private var lastUsuals: Triple<Long, String, Usuals>? = null
+
+    /** The last [usuals], while it's still the same day and meal (so Today can show it on its first frame). */
+    fun usualsCached(now: Long = System.currentTimeMillis()): Usuals? = lastUsuals
+        ?.takeIf { it.first == epochDay(now) && it.second == Usual.mealFor(java.time.Instant.ofEpochMilli(now).atZone(zone).hour) }?.third
+
+    /** Logs a usual food again at its usual amount; null if it can't be analyzed any more (a deleted product or meal). */
+    suspend fun logAgain(f: UsualFood, time: Long, meal: String): FoodLogEntity? {
+        val a = analyze(f.ref) ?: return null
+        return db.food().byId(logFood(f.ref, a, f.grams, f.portionLabel, time, meal))
+    }
+
+    // ------------------------------------------------------------------ menus
+
+    /** Rates each dish off a menu (see [MenuRater]): by name when Pickless knows it, else by USDA's recipe for it, else by its words. */
+    suspend fun rateMenu(dishes: List<MenuDish>): List<MenuRating> = withContext(Dispatchers.Default) {
+        val ctx = context()
+        val (foods, mapper) = generic()
+        val rater = MenuRater(kb, analyzer, foods, mapper)
+        dishes.map { d -> rater.rate(d, analyzeGuess(rater.textFor(d), ctx), ctx) }
+    }
 
     // ------------------------------------------------------------------ detective input
 

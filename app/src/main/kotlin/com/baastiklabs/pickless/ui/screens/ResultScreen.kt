@@ -320,7 +320,7 @@ private fun CorrectDialog(a: Analysis, onDismiss: () -> Unit, onSave: (List<Fodm
     )
 }
 
-fun mealFor(hour: Int): String = when (hour) { in 4..10 -> "breakfast"; in 11..14 -> "lunch"; in 15..16 -> "snack"; in 17..21 -> "dinner"; else -> "snack" }
+fun mealFor(hour: Int): String = com.baastiklabs.pickless.core.habits.Usual.mealFor(hour)
 
 /** Edit something already logged: same form as logging it, plus Delete (with Undo). */
 @Composable
@@ -445,6 +445,9 @@ fun LogFoodScreen(ref: String, at: Long? = null, editing: FoodLogEntity? = null)
                         if (!home) nav.popBackStack("today", inclusive = false).let { ok -> if (!ok) nav.navigate("today") }
                     }
                 }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Log it") }
+                if (an != null) TextButton(onClick = {
+                    nav.navigate(plateRoute(listOf(PlateFood(ref, an.title, grams, portionLabel.ifBlank { fmtG(grams) })), at = time))
+                }) { Text("Had more with it? Log it all as one plate") }
             }
             if (an != null) {
                 HorizontalDivider(Modifier.padding(vertical = 16.dp))

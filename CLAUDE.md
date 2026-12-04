@@ -38,6 +38,10 @@ python3 -m pytest tools/generic-foods -q # the bundled USDA generic food list bu
   - `detective/` finds triggers from the diary (Bayesian, with false-discovery control and untangling).
     `DetectiveTest` checks it against simulated diaries with planted triggers and with none: keep both passing.
   - `coach/` reintroduction tests; `update/` manifest rules; `lookup/` Open Food Facts, Brave, barcodes.
+  - `habits/Usual` finds the usual meal at this time of day (and frequent foods) for one-tap logging on Today.
+    `detective/Digest` is the Sunday summary (this week against last).
+  - `menu/` reads a photographed menu into dishes (`MenuReader`) and rates them (`MenuRater`): a dish the knowledge
+    base knows by its whole name goes by its recipe, else USDA's recipe for a dish of that name, else its words.
   - `generic/` ~10,000 USDA foods bundled as `resources/pickless/usda.txt.gz` (FNDDS foods "as eaten" with
     their recipes, plus SR Legacy single foods). `IngredientMapper` matches USDA ingredients to the knowledge
     base by name; `resources/pickless/usda-map.txt` holds hand-checked matches for the most-used ones.

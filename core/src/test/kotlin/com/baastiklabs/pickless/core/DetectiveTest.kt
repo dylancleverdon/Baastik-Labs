@@ -111,6 +111,28 @@ class DetectiveTest {
         assertEquals(false, detective.explain(diary, good, r).bad)
     }
 
+    @Test fun showsTheDays() {
+        val (diary, now) = simulate(2, 45, "tag:garlic")
+        val r = detective.analyze(diary, now)
+        val garlic = r.suspects.first { it.key == "tag:garlic" || "Garlic" in it.sameAs }
+        assertTrue(garlic.evidence.isNotEmpty() && garlic.evidence.size <= Detective.EVIDENCE_DAYS)
+        for (d in garlic.evidence) {
+            // The meals listed are that day's meals with garlic in them, in order.
+            assertTrue(d.meals.isNotEmpty(), "no meals on ${d.epochDay}")
+            assertTrue(d.meals.all { diary.dayOf(it.time) == d.epochDay && it.names.isNotEmpty() })
+            assertEquals(d.meals.sortedBy { it.time }, d.meals)
+            // What followed: BMs from that day to the next afternoon, and bad days list a bad BM.
+            assertTrue(d.bms.all { it.time > diary.startOfDay(d.epochDay) && it.time < diary.startOfDay(d.epochDay + 1) + 18 * H + 1 })
+            if (d.bad) assertTrue(d.bms.any { it.bad }, "bad day ${d.epochDay} lists no bad BM")
+        }
+        // Most recent first.
+        assertEquals(garlic.evidence.sortedByDescending { it.epochDay }, garlic.evidence)
+        // A suspect isn't "the same days as" itself.
+        for (s in r.suspects + r.lifestyle) assertTrue(s.label !in s.sameAs + s.includes + s.tangledWith, "${s.label} lists itself")
+        // The week-ago view is there for the Sunday summary.
+        assertTrue(r.weekAgo != null)
+    }
+
     @Test fun bmPattern() {
         val (diary, _) = simulate(5, 30, "tag:garlic", effect = 0.8)
         val p = detective.bmPattern(diary)

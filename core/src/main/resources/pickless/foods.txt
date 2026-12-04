@@ -88,7 +88,7 @@ chard|F|vegetable|Swiss chard|swiss chard,chard,rainbow chard|-|-|-|cup=36|-
 collard-greens|F|vegetable|Collard greens|collard greens,collards,mustard greens,turnip greens|-|cruciferous|-|cup=36|-
 corn-sweet|F|vegetable|Sweet corn|corn,sweet corn,corn kernels,corn on the cob,corn cob,creamed corn|-|corn|sorbitol:38/60|cup=145;each=90|-
 cucumber|F|vegetable|Cucumber|cucumber,cucumbers,english cucumber,persian cucumber|-|-|-|cup=104;each=300|-
-eggplant|F|vegetable|Eggplant|eggplant,aubergine,baba ganoush|-|nightshade|sorbitol:75/180|cup=82|-
+eggplant|F|vegetable|Eggplant|eggplant,aubergine|-|nightshade|sorbitol:75/180|cup=82|-
 fennel|F|vegetable|Fennel bulb|fennel,fennel bulb|-|-|fructans:48/75|cup=87|-
 garlic|F|vegetable|Garlic|garlic,fresh garlic,garlic clove,garlic cloves,minced garlic,chopped garlic,roasted garlic,dehydrated garlic,dried garlic,garlic puree,garlic paste,black garlic|-|allium,garlic|fructans:0.5/1.5|each=3;tsp=3|-
 garlic-powder|I|herb-spice|Garlic powder|garlic powder,granulated garlic,garlic granules,garlic salt,garlic flakes,garlic extract|garlic|-|fructans:0.15/0.5|tsp=3|-
@@ -192,7 +192,7 @@ rye-bread|F|grain|Rye bread|rye bread,pumpernickel bread,marble rye,seeded rye|r
 bagel|F|grain|Bagel|bagel,bagels,plain bagel,everything bagel,bagel thins|wheat-flour|whole|fructans:26/52|each=100|-
 english-muffin|F|grain|English muffin|english muffin,english muffins|wheat-flour|whole|fructans:26/52|each=57|-
 tortilla-flour|F|grain|Flour tortilla / wrap|flour tortilla,flour tortillas,tortilla wrap,tortilla wraps,wrap,wraps,burrito tortilla,lavash|wheat-flour|whole|fructans:26/52|each=45|-
-tortilla-corn|F|grain|Corn tortilla|corn tortilla,corn tortillas,tostada,tostadas,taco shell,taco shells|corn-grain|whole|-|each=26|-
+tortilla-corn|F|grain|Corn tortilla|corn tortilla,corn tortillas,taco shell,taco shells|corn-grain|whole|-|each=26|-
 pasta|F|grain|Pasta (wheat)|pasta,spaghetti,penne,macaroni,noodles,egg noodles,fettuccine,linguine,rigatoni,lasagna noodles,lasagne sheets,ramen noodles,udon,udon noodles,lo mein noodles,chow mein noodles,orzo,ziti,rotini,farfalle,bow tie pasta,elbow macaroni,tortellini,ravioli,gnocchi,angel hair,cooked pasta|wheat-flour|whole|fructans:74/120|cup=140|-
 gf-pasta|F|grain|Gluten-free pasta|gluten free pasta,gluten-free pasta,rice pasta,corn pasta,brown rice pasta,gf pasta,quinoa pasta|-|whole|-|cup=140|-
 legume-pasta|F|legume|Chickpea / lentil pasta|chickpea pasta,lentil pasta,red lentil pasta,bean pasta,edamame pasta,banza|-|legume,whole|gos:40/80|cup=140|-
@@ -206,7 +206,7 @@ pretzels|F|snack|Pretzels|pretzel,pretzels,pretzel sticks,soft pretzel|wheat-flo
 potato-chips|F|snack|Potato chips|potato chips,chips,kettle chips,potato crisps,kettle cooked chips,ruffles,lays,pringles,kettle crisps|potato|fried,whole|-|serving=28|-
 baked-chips|F|snack|Baked chips|baked chips,baked potato chips,baked crisps,baked potato crisps,baked tortilla chips,popped chips|potato|whole|-|serving=28|-
 tortilla-chips|F|snack|Tortilla chips|tortilla chips,corn chips,nacho chips,tortilla strips,fritos,doritos,tostitos|corn-grain|fried,whole|-|serving=28|-
-french-fries|F|snack|French fries / hash browns|french fries,fries,steak fries,curly fries,waffle fries,shoestring fries,tater tots,tots,hash browns,hashbrowns,hash brown,home fries,potato wedges|potato|fried|-|serving=117|-
+french-fries|F|snack|French fries / hash browns|french fries,fries,steak fries,curly fries,waffle fries,shoestring fries,tater tots,tots,hash browns,hashbrowns,hash brown,home fries,potato wedges,frites,pommes frites|potato|fried|-|serving=117|-
 
 # ---------- Legumes & soy ----------
 chickpeas|F|legume|Chickpeas (canned, drained)|chickpeas,chickpea,garbanzo beans,garbanzo bean,garbanzos,canned chickpeas,chick peas,roasted chickpeas|-|legume|gos:42/84|cup=160;tbsp=10|-
@@ -316,7 +316,7 @@ eggs|F|protein|Eggs|egg,eggs,whole eggs,whole egg,egg whites,egg white,egg yolks
 fried-egg|F|protein|Fried egg|fried egg,fried eggs,sunny side up,over easy eggs,eggs over easy|eggs|fried-light|-|each=50|-
 chicken|F|protein|Chicken|chicken,chicken breast,chicken thigh,chicken thighs,chicken breasts,grilled chicken,roast chicken,roasted chicken,rotisserie chicken,chicken meat,cooked chicken,chicken breast meat,baked chicken,chicken drumsticks,shredded chicken,chicken fat|-|-|-|serving=85|-
 turkey|F|protein|Turkey|turkey,turkey breast,ground turkey,deli turkey,sliced turkey,smoked turkey,roast turkey|-|-|-|serving=85|-
-beef|F|protein|Beef|beef,steak,ground beef,hamburger,hamburger patty,roast beef,brisket,beef patty,sirloin,ribeye,flank steak,corned beef,meatballs,meatloaf|-|-|-|serving=85|-
+beef|F|protein|Beef|beef,steak,ground beef,hamburger,hamburger patty,roast beef,brisket,beef patty,sirloin,ribeye,flank steak,corned beef,meatballs,meatloaf,filet mignon,beef tenderloin,new york strip,ny strip,strip steak,t-bone,porterhouse,prime rib,skirt steak,top sirloin,rib eye,steak tips,tri tip|-|-|-|serving=85|-
 pork|F|protein|Pork|pork,pork chop,pork chops,pork loin,pulled pork,ham,prosciutto,pork tenderloin,pork shoulder,carnitas,ground pork,canadian bacon|-|-|-|serving=85|-
 bacon|F|protein|Bacon|bacon,turkey bacon,bacon bits,pancetta,bacon strips|pork|fried-light|-|each=8|-
 sausage|F|protein|Sausage / hot dog / cured meat|sausage,sausages,bratwurst,italian sausage,breakfast sausage,pork sausage,chicken sausage,chorizo,pepperoni,salami,hot dog,hot dogs,frankfurter,frankfurters,kielbasa,andouille,bologna,summer sausage,sausage links,sausage patty|pork|maybe-hidden|fructans:40/80|each=75|-
@@ -400,11 +400,11 @@ hot-chocolate|D|beverage|Hot chocolate (with milk)|hot chocolate,hot cocoa,cocoa
 
 # ---------- Snacks & sweets ----------
 cookies|D|snack|Cookies|cookie,cookies,chocolate chip cookies,chocolate chip cookie,oreo,oreos,sugar cookies,shortbread,biscotti|-|added-sugar|-|each=15;serving=30|wheat-flour:12;sugar:8;butter:6;eggs:2
-cake|D|snack|Cake / cupcake|cake,birthday cake,chocolate cake,cupcake,cupcakes,pound cake,sheet cake,cheesecake,carrot cake,coffee cake,red velvet cake|-|added-sugar|-|slice=80|wheat-flour:25;sugar:25;butter:12;eggs:10;milk:8
+cake|D|snack|Cake / cupcake|cake,birthday cake,chocolate cake,cupcake,cupcakes,pound cake,sheet cake,carrot cake,coffee cake,red velvet cake|-|added-sugar|-|slice=80|wheat-flour:25;sugar:25;butter:12;eggs:10;milk:8
 muffin|D|snack|Muffin|muffin,muffins,blueberry muffin,banana muffin,bran muffin|-|added-sugar|-|each=113|wheat-flour:40;sugar:25;oils:12;eggs:12;milk:20;blueberries:10
 donut|D|snack|Doughnut / churro / fritter|donut,donuts,doughnut,doughnuts,cruller,fritter,apple fritter,beignet,beignets,churro,churros,funnel cake,glazed donut|-|fried,added-sugar|-|each=60|wheat-flour:30;sugar:10;milk:8;eggs:5;oils:10
 pastry|D|snack|Croissant / pastry / scone|croissant,croissants,danish,pastry,pastries,puff pastry,scone,scones,cinnamon roll,cinnamon rolls,turnover,strudel|-|added-sugar|-|each=60|wheat-flour:30;butter:15;milk:5;sugar:5
-pie|D|snack|Pie|pie,apple pie,pumpkin pie,pecan pie,cherry pie,pie crust,pot pie|-|added-sugar|-|slice=120|wheat-flour:30;butter:15;sugar:20;apple:40
+pie|D|snack|Pie|pie,apple pie,pumpkin pie,pecan pie,cherry pie,pie crust|-|added-sugar|-|slice=120|wheat-flour:30;butter:15;sugar:20;apple:40
 brownie|D|snack|Brownie|brownie,brownies,blondie,blondies|-|added-sugar|-|each=60|wheat-flour:15;sugar:20;butter:12;eggs:8;dark-chocolate:5
 gummies|F|snack|Gummy candy|gummies,gummy bears,gummy candy,gummy worms,jelly beans,sour gummies,licorice,fruit snacks,skittles,starburst,hard candy,lollipop,marshmallows,marshmallow|-|added-sugar|-|serving=40|-
 sugar-free-candy|F|snack|Sugar-free candy / gum|sugar free gum,sugar-free gum,chewing gum,gum,sugar free candy,sugar-free candy,sugar free mints,breath mints,sugar free chocolate,keto candy|-|polyol|sorbitol:1/3|each=2;serving=5|-
@@ -452,7 +452,7 @@ fish-and-chips|D|dish|Fish and chips / fried fish|fish and chips,fish & chips,fr
 tempura|D|dish|Tempura|tempura,shrimp tempura,vegetable tempura|-|fried|-|serving=150|shellfish:80;wheat-flour:25;oils:20;sweet-potato:20
 spring-rolls|D|dish|Egg rolls / fried spring rolls|egg roll,egg rolls,spring roll,spring rolls,fried spring rolls,crab rangoon,rangoon,wontons fried,fried wontons|-|fried|-|each=65|wheat-flour:20;cabbage:15;pork:10;carrot:5;garlic:1;oils:8
 fresh-rolls|D|dish|Fresh (summer) rolls|summer rolls,fresh rolls,fresh spring rolls,salad rolls,rice paper rolls|-|-|-|each=80|rice-noodles:25;shellfish:20;lettuce:15;herbs:3;carrot:10
-dumplings|D|dish|Dumplings / potstickers|dumplings,dumpling,potstickers,potsticker,gyoza,wontons,wonton soup,bao,bao buns,xiao long bao,pierogi,pierogies|-|-|-|serving=150|wheat-flour:50;pork:50;cabbage:20;scallion:8;garlic:2;soy-sauce:10
+dumplings|D|dish|Dumplings / potstickers|dumplings,dumpling,potstickers,potsticker,gyoza,wontons,wonton soup,bao,bao buns,xiao long bao,pierogi,pierogies,dim sum|-|-|-|serving=150|wheat-flour:50;pork:50;cabbage:20;scallion:8;garlic:2;soy-sauce:10
 falafel|D|dish|Falafel|falafel,falafel wrap,falafel pita|-|fried|-|serving=100|chickpeas:60;onion:10;garlic:2;herbs:5;oils:12
 samosa|D|dish|Samosa / pakora|samosa,samosas,pakora,pakoras,bhaji,onion bhaji|-|fried,spicy-mild|-|each=100|wheat-flour:30;potato:40;peas:10;onion:8;chili:1;oils:12
 gyro|D|dish|Gyro / shawarma / kebab wrap|gyro,gyros,shawarma,doner,doner kebab,kebab wrap,chicken shawarma|-|-|-|each=300|lamb:120;bread-white:80;tzatziki:40;onion:15;tomato:20;lettuce:10
@@ -490,7 +490,7 @@ soy-latte|D|beverage|Soy latte|soy latte,soy milk latte,soy cappuccino|-|caffein
 almond-latte|D|beverage|Almond milk latte|almond latte,almond milk latte,almondmilk latte|-|caffeine|-|cup=350|coffee:60;almond-milk:280
 coffee-with-milk|D|beverage|Coffee with milk or cream|coffee with milk,coffee with cream,cafe au lait,coffee with half and half,regular coffee|-|caffeine|-|cup=260|coffee:230;half-and-half:30
 chicken-rice|D|dish|Plain chicken and rice|chicken and rice,chicken rice,grilled chicken and rice,chicken with rice,chicken rice bowl|-|-|-|serving=350|chicken:120;rice:200;oils:5;salt:1
-steak-dinner|D|dish|Steak and potatoes|steak and potatoes,steak dinner,steak and fries|-|-|-|serving=400|beef:200;potato:170;butter:10
+steak-dinner|D|dish|Steak and potatoes|steak and potatoes,steak dinner|-|-|-|serving=400|beef:200;potato:170;butter:10
 salmon-dinner|D|dish|Salmon with rice and vegetables|salmon and vegetables,salmon dinner,salmon with rice,baked salmon,grilled salmon,fish and rice|-|-|-|serving=400|fish:150;rice:150;green-beans:75;oils:5
 roast-dinner|D|dish|Roast dinner (meat, potatoes, veg, gravy)|roast dinner,thanksgiving dinner,sunday roast,pot roast,roast chicken dinner|-|-|-|serving=500|turkey:150;potato:150;carrot:50;green-beans:50;gravy:60;bread-white:30;butter:10
 bbq-plate|D|dish|BBQ plate (ribs, pulled pork)|bbq,barbecue,ribs,bbq ribs,pulled pork sandwich,brisket plate,bbq chicken|-|-|-|serving=400|pork:200;bbq-sauce:40;bread-white:60;coleslaw:60
@@ -514,3 +514,77 @@ nutella|F|snack|Chocolate hazelnut spread|nutella,chocolate hazelnut spread|haze
 caffeine|I|additive|Caffeine|caffeine,natural caffeine,caffeine anhydrous,green coffee extract,green coffee bean extract,guarana,guarana extract,yerba mate,yerba mate extract,green tea extract caffeine|-|caffeine|-|-|-
 alcohol-ingredient|I|additive|Alcohol (in flavorings)|alcohol,ethyl alcohol,ethanol,grain alcohol|-|-|-|-|-
 tamarind|F|condiment|Tamarind|tamarind,tamarind paste,tamarind extract,tamarind concentrate|-|-|-|tbsp=15|-
+
+# ---------- Restaurant dishes and sauces (for menus) ----------
+risotto|D|dish|Risotto|risotto,mushroom risotto,risotto milanese,parmesan risotto,seafood risotto|-|-|-|serving=300|rice:170;stock:80;butter:12;cheese:20;onion:15;wine:10;garlic:2
+hollandaise|D|condiment|Hollandaise / béarnaise sauce|hollandaise,hollandaise sauce,bearnaise,bearnaise sauce|-|-|-|tbsp=15|butter:9;eggs:5;lemon-juice:1
+eggs-benedict|D|dish|Eggs Benedict|eggs benedict,eggs benny,crab cake benedict,smoked salmon benedict|-|-|-|serving=250|english-muffin:60;eggs:100;bacon:30;hollandaise:45;butter:5
+chicken-parmesan|D|dish|Chicken parmesan|chicken parmesan,chicken parmigiana,chicken parm,veal parmesan,veal parmigiana,veal parm|-|fried|-|serving=350|chicken:150;breadcrumbs:20;eggs:10;oils:12;tomato-sauce:80;cheese:50;garlic:2
+poutine|D|dish|Poutine|poutine|-|-|-|serving=350|french-fries:200;cheese:70;gravy:80
+mozzarella-sticks|D|snack|Mozzarella sticks|mozzarella sticks,mozzarella stick,fried mozzarella,fried cheese curds|-|fried|-|serving=120|cheese:70;breadcrumbs:25;wheat-flour:10;oils:15
+jalapeno-poppers|D|snack|Jalapeño poppers|jalapeno poppers,jalapeno popper|-|fried|-|serving=120|jalapeno:50;cream-cheese:40;breadcrumbs:15;oils:15
+hush-puppies|D|snack|Hush puppies|hush puppies,hushpuppies,hush puppy|-|fried|-|serving=100|corn-grain:45;wheat-flour:15;buttermilk:20;onion:8;eggs:5;oils:15
+tiramisu|D|snack|Tiramisu|tiramisu|-|-|-|serving=120|mascarpone:45;cream:15;eggs:15;sugar:15;cake:25;coffee:15;cocoa:2
+sorbet|D|snack|Sorbet|sorbet,sorbetto,fruit sorbet,lemon sorbet,raspberry sorbet,italian ice|-|-|-|cup=130|sugar:30;lemon-juice:10;raspberries:40
+sundae|D|snack|Ice cream sundae|sundae,ice cream sundae,hot fudge sundae,banana split|-|-|-|serving=200|ice-cream:150;milk-chocolate:20;cream:15;cherries:8;peanuts:7
+ponzu|D|condiment|Ponzu|ponzu,ponzu sauce|-|-|-|tbsp=15|soy-sauce:8;lemon-juice:5;vinegar:2
+bechamel|D|condiment|Béchamel / white sauce|bechamel,bechamel sauce,white sauce,mornay,mornay sauce|-|-|-|serving=60|milk:48;butter:6;wheat-flour:6
+honey-mustard|D|condiment|Honey mustard|honey mustard,honey mustard sauce|-|-|-|tbsp=15|mustard:6;honey:6;mayonnaise:3
+tartar-sauce|D|condiment|Tartar / remoulade sauce|tartar sauce,tartare sauce,remoulade,remoulade sauce|-|-|-|tbsp=15|mayonnaise:11;pickles:3;lemon-juice:1
+cocktail-sauce|D|condiment|Cocktail sauce|cocktail sauce,shrimp cocktail sauce|-|-|-|tbsp=15|ketchup:11;horseradish:3;lemon-juice:1
+chimichurri|D|condiment|Chimichurri|chimichurri,chimichurri sauce|-|-|-|tbsp=15|oils:8;herbs:4;vinegar:2;garlic:1
+beurre-blanc|D|condiment|Beurre blanc / lemon butter sauce|beurre blanc,lemon butter sauce,butter sauce,lemon butter,garlic butter sauce|-|-|-|tbsp=15|butter:11;wine:3;shallot:1
+fajitas|D|dish|Fajitas|fajitas,fajita,chicken fajitas,steak fajitas,shrimp fajitas|-|-|-|serving=400|chicken:150;bell-pepper:80;onion:60;tortilla-flour:90;oils:10;spices:3;sour-cream:20
+tamales|D|dish|Tamales|tamales,tamale,pork tamales,chicken tamales|-|-|-|each=130|corn-grain:60;pork:40;vegetable-oil:10;chili-mild:5;stock:15
+cheesesteak|D|dish|Philly cheesesteak|cheesesteak,philly cheesesteak,philly cheese steak,cheese steak,steak and cheese|-|-|-|each=300|beef:130;bread-white:100;cheese-processed:35;onion:30;oils:5
+reuben|D|dish|Reuben sandwich|reuben,reuben sandwich|-|-|-|each=300|rye-bread:80;beef:110;sauerkraut:50;cheese:30;creamy-dressing:20;butter:8
+bisque|D|dish|Seafood bisque|lobster bisque,crab bisque,shrimp bisque,seafood bisque|-|-|-|cup=245|shellfish:60;cream:60;stock:90;butter:10;onion:10;wheat-flour:5;wine:10
+french-onion-soup|D|dish|French onion soup|french onion soup,onion soup|-|-|-|cup=300|onion:120;stock:120;cheese:35;bread-white:30;butter:8
+gumbo|D|dish|Gumbo|gumbo,seafood gumbo,chicken and sausage gumbo|-|spicy-mild|-|cup=300|stock:120;sausage:40;chicken:40;shellfish:20;okra:30;onion:20;bell-pepper:15;celery:10;wheat-flour:8;oils:8
+jambalaya|D|dish|Jambalaya|jambalaya|-|spicy-mild|-|serving=350|rice:160;sausage:60;chicken:60;tomato:50;onion:25;bell-pepper:20;celery:15;garlic:3;spices:3
+biryani|D|dish|Biryani|biryani,chicken biryani,lamb biryani,vegetable biryani,veg biryani|-|spicy-mild|-|serving=350|rice:200;chicken:100;onion:30;yogurt:20;ghee:10;spices:5;garlic:3
+satay|D|dish|Satay with peanut sauce|satay,chicken satay,satay skewers,peanut sauce|-|-|-|serving=200|chicken:140;peanut-butter:25;coconut-milk:20;soy-sauce:5;sugar:5;garlic:2
+tom-yum|D|dish|Tom yum soup|tom yum,tom yum soup,tom yum goong|-|spicy|-|cup=300|stock:220;shellfish:50;mushrooms:30;lemon-juice:10;fish-sauce:5;chili:3
+chana-masala|D|dish|Chana masala|chana masala,chole,chickpea curry|-|spicy-mild|-|serving=300|chickpeas:200;tomato:60;onion:30;oils:10;garlic:3;ginger:3;spices:4
+ceviche|D|dish|Ceviche|ceviche|-|-|-|serving=200|fish:120;lime:30;onion:20;tomato:20;jalapeno:5;herbs:3
+elote|D|dish|Elote (Mexican street corn)|elote,mexican street corn,street corn|-|-|-|each=180|corn-sweet:140;mayonnaise:15;cheese:15;chili-powder:2;lime:5
+birria|D|dish|Birria|birria,birria tacos,quesabirria|-|spicy-mild|-|serving=350|beef:150;tortilla-corn:80;cheese:30;stock:60;onion:15;chili-mild:10;garlic:3
+
+# ---------- More restaurant dishes (for menus) ----------
+moussaka|D|dish|Moussaka|moussaka|-|-|-|serving=350|eggplant:120;beef:80;tomato-sauce:50;onion:30;garlic:3;bechamel:60;cheese:10;oils:12
+chicken-marsala|D|dish|Chicken marsala|chicken marsala,veal marsala,pork marsala|-|-|-|serving=300|chicken:150;wheat-flour:10;butter:15;mushrooms:60;wine:30;stock:40;shallot:8;garlic:2;oils:8
+chicken-piccata|D|dish|Chicken piccata / francese|chicken piccata,veal piccata,chicken francese,piccata,francese|-|-|-|serving=250|chicken:150;wheat-flour:10;butter:20;lemon-juice:15;wine:20;stock:30;garlic:2;oils:8
+lobster-roll|D|dish|Lobster roll|lobster roll,lobster rolls,connecticut lobster roll,maine lobster roll|-|-|-|each=200|shellfish:100;bread-white:60;mayonnaise:15;butter:12;celery:10;lemon-juice:3
+chicken-pot-pie|D|dish|Chicken pot pie|pot pie,chicken pot pie,turkey pot pie|-|-|-|serving=300|chicken:80;wheat-flour:45;butter:25;milk:60;stock:40;carrot:20;peas:20;celery:10;onion:20
+crab-cakes|D|dish|Crab cakes|crab cake,crab cakes,crabcake,crabcakes,maryland crab cakes|-|maybe-fried|-|serving=150|shellfish:80;breadcrumbs:20;mayonnaise:15;eggs:10;onion:5;mustard:3;oils:10
+wedge-salad|D|dish|Wedge salad|wedge salad,iceberg wedge,blt wedge salad|-|-|-|serving=250|lettuce:150;creamy-dressing:45;bacon:15;tomato:30;cheese-soft:15;onion:10
+french-dip|D|dish|French dip sandwich|french dip,french dip sandwich,roast beef au jus|-|-|-|each=300|bread-white:100;beef:120;stock:60;cheese:15;butter:5
+shakshuka|D|dish|Shakshuka|shakshuka,shakshouka,eggs in purgatory|-|spicy-mild|-|serving=300|eggs:100;tomato:150;bell-pepper:40;onion:30;garlic:5;oils:10;cumin:1;paprika:1;chili-mild:5
+bulgogi|D|dish|Bulgogi / Korean BBQ|bulgogi,beef bulgogi,galbi,kalbi,korean bbq,korean barbecue,korean short ribs|-|-|-|serving=250|beef:150;soy-sauce:25;sugar:10;pear:15;garlic:8;onion:30;scallion:10;sesame:3;oils:5
+japanese-curry|D|dish|Japanese curry with rice|japanese curry,katsu curry,chicken katsu curry,curry rice,kare raisu|-|-|-|serving=450|rice:200;chicken:80;potato:40;carrot:30;onion:40;wheat-flour:15;butter:10;curry-powder:5;sugar:5
+pad-see-ew|D|dish|Pad see ew|pad see ew,pad see eew,pad siew,pad si ew,rad na,lad na|-|-|-|serving=400|rice-noodles:220;chicken:70;broccoli:50;eggs:30;soy-sauce:20;oyster-sauce:10;garlic:5;sugar:8;oils:12
+drunken-noodles|D|dish|Drunken noodles (pad kee mao)|drunken noodles,pad kee mao,pad kee mow,pad ki mao|-|spicy|-|serving=400|rice-noodles:220;chicken:70;bell-pepper:25;onion:25;herbs:5;chili:5;garlic:6;soy-sauce:20;oyster-sauce:10;fish-sauce:5;sugar:6;oils:12
+larb|D|dish|Larb (Thai meat salad)|larb,laab,laap,larb gai,laab gai,larb moo|-|spicy|-|serving=250|chicken:150;fish-sauce:15;lime:15;shallot:20;scallion:10;herbs:10;chili:3;rice:10;lettuce:30
+banh-mi|D|dish|Banh mi|banh mi,banh mi sandwich,vietnamese sandwich|-|-|-|each=300|bread-white:110;pork:90;carrot:20;cucumber:20;vinegar:5;sugar:3;herbs:5;mayonnaise:15;jalapeno:5;soy-sauce:5
+tostada|D|dish|Tostada|tostada,tostadas|-|fried|-|each=120|tortilla-corn:30;pinto-beans:40;cheese:15;lettuce:15;salsa:15;sour-cream:10;oils:6
+tres-leches|D|snack|Tres leches cake|tres leches,tres leches cake|-|added-sugar|-|slice=140|cake:70;evaporated-milk:25;condensed-milk:25;cream:20
+cannoli|D|snack|Cannoli|cannoli,cannolis|-|fried,added-sugar|-|each=90|wheat-flour:25;ricotta:40;sugar:15;oils:8;dark-chocolate:5
+shrimp-and-grits|D|dish|Shrimp and grits|shrimp and grits,shrimp & grits,shrimp n grits|-|-|-|serving=350|shellfish:100;corn-grain:60;milk:60;butter:15;cheese:20;bacon:15;garlic:3;scallion:5;stock:40
+po-boy|D|dish|Po' boy|po boy,poboy,shrimp po boy,oyster po boy|-|fried|-|each=300|bread-white:100;shellfish:100;wheat-flour:20;oils:15;lettuce:15;tomato:20;mayonnaise:15;pickles:10
+calzone|D|dish|Calzone / stromboli|calzone,calzones,stromboli|-|-|-|each=350|wheat-flour:110;ricotta:60;cheese:60;tomato-sauce:40;sausage:30;oils:5;garlic:2
+baba-ganoush|D|dish|Baba ganoush|baba ganoush,baba ghanoush,baba ghanouj,baba ganouj,mutabal|-|-|-|serving=60|eggplant:45;sesame:8;garlic:2;lemon-juice:5;oils:5
+dolmas|D|dish|Dolmas (stuffed grape leaves)|dolmas,dolmades,dolma,stuffed grape leaves|-|-|-|serving=100|rice:55;onion:10;herbs:3;oils:12;lemon-juice:5
+goulash|D|dish|Goulash|goulash,hungarian goulash,beef goulash|-|-|-|serving=350|beef:150;onion:60;paprika:6;tomato:40;bell-pepper:30;potato:50;garlic:3;stock:100
+tom-kha|D|dish|Tom kha (coconut soup)|tom kha,tom kha gai,tom ka gai,tom kha soup,thai coconut soup|-|spicy-mild|-|bowl=400|coconut-milk:150;stock:150;chicken:70;mushrooms:40;lime:10;fish-sauce:10;herbs:5;chili:2
+tandoori-chicken|D|dish|Tandoori chicken / chicken tikka|tandoori chicken,tandoori,chicken tikka,chicken tikka kebab,tandoori platter|-|spicy-mild|-|serving=250|chicken:200;yogurt:30;lemon-juice:5;garlic:4;ginger:4;curry-powder:4;chili-mild:3
+aloo-gobi|D|dish|Aloo gobi|aloo gobi,aloo gobhi,gobi aloo,gobi masala|-|spicy-mild|-|serving=250|potato:100;cauliflower:100;onion:25;tomato:30;garlic:3;ginger:3;oils:12;turmeric:1;cumin:1;curry-powder:2
+lassi|D|beverage|Lassi (mango or sweet)|lassi,mango lassi,sweet lassi,salted lassi|-|-|-|cup=250|yogurt:150;milk:50;sugar:15;mango:40
+greek-salad|D|dish|Greek salad|greek salad,horiatiki,village salad,mediterranean salad|-|-|-|serving=250|lettuce:60;tomato:60;cucumber:50;onion:15;bell-pepper:20;olives:15;cheese-soft:30;oils:10;vinegar:5;herbs:1
+cheesecake|D|snack|Cheesecake|cheesecake,cheese cake,new york cheesecake,ny cheesecake|-|added-sugar|-|slice=125|cream-cheese:70;sugar:20;eggs:15;sour-cream:10;wheat-flour:8;butter:6
+key-lime-pie|D|snack|Key lime pie|key lime pie,lime pie|-|added-sugar|-|slice=130|condensed-milk:55;eggs:15;lime:15;wheat-flour:15;butter:8;sugar:6;cream:15
+lava-cake|D|snack|Chocolate lava cake|lava cake,chocolate lava cake,molten chocolate cake,molten lava cake,molten cake|-|added-sugar|-|each=110|dark-chocolate:40;butter:25;eggs:30;sugar:20;wheat-flour:10
+garlic-bread|D|snack|Garlic bread / garlic knots|garlic bread,garlic knots,garlic knot,garlic toast|-|-|-|serving=70|bread-white:55;butter:10;garlic:3;herbs:1;oils:2
+bruschetta|D|snack|Bruschetta|bruschetta|-|-|-|serving=120|bread-white:50;tomato:50;oils:6;garlic:2;herbs:2;vinegar:3
+spinach-dip|D|snack|Spinach artichoke dip|spinach artichoke dip,spinach and artichoke dip,spinach dip,artichoke dip|-|-|-|serving=110|cream-cheese:30;sour-cream:15;cheese:15;mayonnaise:8;spinach:20;artichoke:20;garlic:2
+steak-frites|D|dish|Steak frites (steak and fries)|steak frites,steak and fries,steak with fries,steak and chips|-|-|-|serving=380|beef:200;french-fries:150;butter:10;oils:5
+paella|D|dish|Paella|paella,seafood paella,paella valenciana|-|-|-|serving=400|rice:150;shellfish:60;chicken:40;sausage:20;onion:20;garlic:4;tomato:30;bell-pepper:20;peas:15;stock:100;oils:10

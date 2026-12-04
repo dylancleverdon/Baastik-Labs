@@ -157,6 +157,12 @@ fun AppRoot(container: Container, routes: MutableStateFlow<String?>, locked: Boo
                     composable("log/{ref}?at={at}", arguments = listOf(optionalArg("at"))) { LogFoodScreen(dec(it.arguments?.getString("ref")), at = atArg(it)) }
                     composable("entry/{id}") { FoodEntryScreen(it.arguments?.getString("id")?.toLongOrNull() ?: 0) }
                     composable("add/{at}") { CheckScreen(at = atArg(it)) }
+                    composable("plate?at={at}&items={items}", arguments = listOf(optionalArg("at"), optionalArg("items"))) { e ->
+                        // Navigation may hand the plate over decoded already (it has tabs then) or not.
+                        val raw = e.arguments?.getString("items")
+                        PlateScreen(atArg(e), raw?.let { r -> if ('\t' in r) r else dec(r) })
+                    }
+                    composable("menu") { MenuScreen() }
                     composable("bm?at={at}", arguments = listOf(optionalArg("at"))) { BmScreen(at = atArg(it)) }
                     composable("bm/{id}") { BmScreen(it.arguments?.getString("id")?.toLongOrNull()) }
                     composable("symptom?at={at}", arguments = listOf(optionalArg("at"))) { SymptomScreen(at = atArg(it)) }

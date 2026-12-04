@@ -64,6 +64,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".notify.NotificationActionReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".widget.QuickLogWidgetReceiver"
             android:exported="true"
             android:label="@string/widget_name">

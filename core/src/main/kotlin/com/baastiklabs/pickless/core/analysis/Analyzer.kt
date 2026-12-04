@@ -21,6 +21,7 @@ import com.baastiklabs.pickless.core.label.IngredientNode
 import com.baastiklabs.pickless.core.label.IngredientParser
 import com.baastiklabs.pickless.core.label.ParsedLabel
 import com.baastiklabs.pickless.core.text.TextNorm
+import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -76,20 +77,27 @@ class Analyzer(val kb: KnowledgeBase) {
     fun guess(query: String, ctx: Context): Analysis? {
         val stems = TextNorm.stems(query)
         val matches = kb.matchAliases(stems).map { it.entry }.distinctBy { it.id }
-        if (matches.isNotEmpty()) {
-            val w = 1.0 / matches.size
-            val profile = FodmapProfile.combine(matches.map { kb.profile(it) to w })
-            val sources = matches.flatMap { m -> listOf(TagSource(kb.allTags(m), m.name, m)) + kb.componentIds(m).mapNotNull { kb[it] }.map { TagSource(it.tags - "whole", it.name, it) } }
+        val described = describedTags(TextNorm.words(query), matches)
+        if (matches.isNotEmpty() || described.isNotEmpty()) {
+            // Each food counts by its usual portion, so the garlic in "pizza with garlic" is a clove, not
+            // half the plate. Under 100 g of recognized food, the rest is assumed FODMAP-free.
+            val grams = matches.map { it.defaultPortion.grams.coerceIn(2.0, 400.0) }
+            val total = grams.sum()
+            val serving = total.coerceIn(100.0, 600.0)
+            val profile = FodmapProfile.combine(matches.mapIndexed { i, m -> kb.profile(m) to grams[i] / max(total, serving) })
+            val sources = matches.flatMap { m -> listOf(TagSource(kb.allTags(m), m.name, m)) + kb.componentIds(m).mapNotNull { kb[it] }.map { TagSource(it.tags - "whole", it.name, it) } } + described
             val findings = evaluate(ctx.avoid, sources, emptyList(), emptyList(), emptyList(), emptyList(), TextNorm.normalize(query))
             val features = Features(
                 foods = emptySet(),
                 ingredients = matches.flatMap { m -> (listOf(m.id) + kb.componentIds(m)).flatMap { kb.lineage(it).map { e -> e.id } } }.toSet(),
-                tags = matches.flatMap { kb.allTags(it) }.toSet(),
+                tags = matches.flatMap { kb.allTags(it) }.toSet() + described.flatMap { it.tags },
                 fodmapPerGram = profile.rates.mapKeys { it.key.id }.mapValues { it.value.unitsPerGram },
             )
-            val notes = listOf("Pickless doesn't know \"${query.trim()}\" as a whole, so this guess is built from: ${matches.joinToString { it.name.lowercase() }}.")
-            return finish(query.trim(), "Educated guess", findings, profile, Portion("serving", 150.0), listOf(Portion("serving", 150.0)),
-                FodmapSource.GUESS, Confidence.LOW, notes, features, matches.map { describe(it, it.name, 0, false, ctx) }, emptyList(), null, ctx)
+            val notes = if (matches.isEmpty()) listOf("Pickless doesn't know \"${query.trim()}\": this only goes by words in the name, so there's no FODMAP estimate.")
+                else listOf("Pickless doesn't know \"${query.trim()}\" as a whole, so this guess is built from: ${matches.joinToString { it.name.lowercase() }}.")
+            return finish(query.trim(), "Educated guess", findings, profile, Portion("serving", serving), listOf(Portion("serving", serving)),
+                if (matches.isEmpty()) FodmapSource.NONE else FodmapSource.GUESS, Confidence.LOW, notes, features,
+                matches.map { describe(it, it.name, 0, false, ctx) }, emptyList(), null, ctx)
         }
         val words = TextNorm.words(query).toSet()
         val (limits, why) = when {
@@ -592,6 +600,39 @@ class Analyzer(val kb: KnowledgeBase) {
     private val sweetChips = setOf("chocolate", "choc", "butterscotch", "carob", "mint", "toffee", "semisweet", "caramel", "peanut", "cinnamon", "baking")
     private val friedWords = setOf("fried", "chips", "chip", "crisps", "fries", "donut", "donuts", "doughnut", "doughnuts", "tempura", "battered", "churro", "churros", "fritter", "fritters", "tots", "rinds", "chicharrones", "funnel")
 
+    /**
+     * What a typed name or a menu line says beyond the foods it names: how it's cooked ("crispy",
+     * "battered"), how hot it is ("buffalo") and creamy or cheesy sauces. Skipped where a named food
+     * already says the same ("fried chicken" is fried already).
+     */
+    private fun describedTags(words: List<String>, matches: List<FoodEntry>): List<TagSource> {
+        if (words.isEmpty()) return emptyList()
+        val known = matches.flatMap { kb.allTags(it) }.mapNotNull { tagFamily[it] }.toSet()
+        val out = productLevelTags(ProductInput(name = words.joinToString(" ")), words, null).toMutableList()
+        if (out.none { tagFamily[it.tags.first()] == "fried" }) {
+            words.firstOrNull { it in menuFried }?.let { out += TagSource(setOf("fried"), "\"$it\" in the name", null) }
+                ?: words.firstOrNull { it in menuMaybeFried }?.let { out += TagSource(setOf("maybe-fried"), "\"$it\" in the name", null, why = "\"$it\" usually means fried on a menu") }
+        }
+        words.firstOrNull { it in menuDairy }?.let { out += TagSource(setOf("dairy"), "\"$it\" in the name", null) }
+            ?: words.firstOrNull { it in menuMaybeDairy }?.let { out += TagSource(setOf("maybe-dairy"), "\"$it\" in the name", null, why = "\"$it\" dishes are often made with butter, cream or cheese") }
+        if (out.none { tagFamily[it.tags.first()] == "spicy" }) {
+            words.firstOrNull { it in menuSpicy }?.let { out += TagSource(setOf("spicy"), "\"$it\" in the name", null) }
+                ?: words.firstOrNull { it in menuMaybeSpicy }?.let { out += TagSource(setOf("spicy-mild"), "\"$it\" in the name", null, why = "\"$it\" dishes are usually seasoned with chili") }
+        }
+        return out.filter { src -> src.tags.none { tagFamily[it] in known } }
+    }
+
+    private val tagFamily = mapOf(
+        "fried" to "fried", "fried-light" to "fried", "maybe-fried" to "fried", "spicy" to "spicy", "spicy-mild" to "spicy",
+        "dairy" to "dairy", "maybe-dairy" to "dairy",
+    )
+    private val menuFried = setOf("katsu", "tonkatsu", "karaage", "pakora", "pakoras", "chimichanga", "chimichangas", "poppers", "taquitos", "flautas", "fritto")
+    private val menuMaybeFried = setOf("crispy", "crunchy", "breaded", "panko", "crusted", "tenders", "popcorn", "golden")
+    private val menuDairy = setOf("cheesy", "gratin", "bechamel", "mornay", "crema", "parm", "creamed", "cheddar", "mascarpone", "burrata", "fondue", "carbonara")
+    private val menuMaybeDairy = setOf("creamy", "buttery", "loaded", "smothered", "stroganoff", "chowder", "bisque")
+    private val menuSpicy = setOf("arrabbiata", "arrabiata", "diavola", "diavolo", "jerk", "peri", "piri", "volcano", "dynamite", "atomic", "fuego")
+    private val menuMaybeSpicy = setOf("blackened", "creole", "mole", "adobo", "chorizo", "andouille", "tandoori", "tikka")
+
     private fun productLevelTags(p: ProductInput, words: List<String>, identity: FoodEntry?): List<TagSource> {
         val out = mutableListOf<TagSource>()
         val text = words.joinToString(" ")
@@ -752,8 +793,7 @@ class Analyzer(val kb: KnowledgeBase) {
         val reasons = mutableListOf<String>()
         val avoidHits = findings.filter { it.level == HitLevel.AVOID }
         val cautions = findings.filter { it.level != HitLevel.AVOID }
-        avoidHits.forEach { reasons += "Contains ${it.item.label.lowercase()}" }
-        cautions.forEach { reasons += if (it.level == HitLevel.TRACE) "May contain ${it.item.label.lowercase()}" else "Possibly ${it.item.label.lowercase()}" }
+        (avoidHits + cautions).forEach { reasons += reason(it) }
         val score = profile.scoreAt(portion.grams, ctx.tolerance)
         val level = FodmapScore.level(score)
         if (level != FodmapLevel.LOW) reasons += "${level.label} FODMAP at ${portionText(portion)}"
@@ -785,6 +825,13 @@ class Analyzer(val kb: KnowledgeBase) {
         const val EXCESS_FRUCTOSE_CUTOFF_G = 0.6
 
         fun fmt(v: Double): String = if (v == Math.floor(v)) v.toInt().toString() else String.format("%.1f", v)
+
+        /** How a verdict states an avoid-list finding. */
+        fun reason(f: AvoidFinding): String = when (f.level) {
+            HitLevel.AVOID -> "Contains ${f.item.label.lowercase()}"
+            HitLevel.TRACE -> "May contain ${f.item.label.lowercase()}"
+            else -> "Possibly ${f.item.label.lowercase()}"
+        }
         fun portionText(p: Portion): String = when (p.name) {
             "serving" -> "1 serving (${fmt(p.grams)} g)"
             "each" -> "1 (${fmt(p.grams)} g)"

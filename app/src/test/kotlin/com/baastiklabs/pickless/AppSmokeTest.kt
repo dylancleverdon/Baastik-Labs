@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -18,7 +20,9 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.baastiklabs.pickless.core.habits.Usual
 import com.baastiklabs.pickless.data.BmEntity
+import com.baastiklabs.pickless.data.CheckInEntity
 import kotlinx.coroutines.runBlocking
 import com.baastiklabs.pickless.ui.screens.WhatsNew
 import org.junit.Assert.assertEquals
@@ -302,6 +306,80 @@ class AppSmokeTest {
         }
     }
 
-    @Suppress("unused")
+    @Test fun usualMealThenLogItAsAPlate() {
+        onboarded()
+        val repo = app.container.repo
+        // Eggs and sourdough at this time of day, each of the last four days.
+        val now = System.currentTimeMillis()
+        val meal = Usual.mealFor(java.time.Instant.ofEpochMilli(now).atZone(repo.zone).hour)
+        runBlocking {
+            for (d in 1..4) for ((ref, grams, label) in listOf(Triple("food:eggs", 100.0, "2 eggs"), Triple("food:sourdough", 64.0, "2 slices"))) {
+                repo.logFood(ref, repo.analyze(ref)!!, grams, label, now - d * 86_400_000L, meal)
+            }
+        }
+        fun today() = runBlocking { app.container.db.food().betweenOnce(repo.startOf(repo.today()), repo.startOf(repo.today() + 1)) }
+        ActivityScenario.launch(MainActivity::class.java).also { scenario = it }.use {
+            waitText("Your usual $meal?")
+            settle()
+            shot("18-usual-meal")
+            compose.onNodeWithText("Change").performClick()
+            waitText("Log 2 foods as $meal")
+            shot("19-plate")
+            compose.onNodeWithText("Log 2 foods as $meal").performClick()
+            // The message comes once both are saved (waiting on it also lets the screen get on with saving).
+            waitText("Logged 2 foods as $meal")
+            assertEquals(setOf("food:eggs", "food:sourdough"), today().map { it.ref }.toSet())
+            assertEquals(listOf(100.0, 64.0), today().sortedBy { it.ref }.map { it.grams })
+            waitText("Log BM")
+        }
+    }
+
+    @Test fun checkAMenu() {
+        onboarded()
+        ActivityScenario.launch(MainActivity::class.java).also { scenario = it }.use {
+            waitText("Log BM")
+            compose.onNodeWithText("Check").performClick()
+            waitText("Check a food")
+            compose.onNodeWithText("Menu").performClick()
+            waitText("Check a menu")
+            // No camera here: type it in.
+            compose.onAllNodesWithText("Type or paste", substring = true).onFirst().performClick()
+            compose.onNode(hasSetTextAction()).performTextInput("MAINS\nShrimp Scampi 22\nlinguine, garlic butter\nGrilled Salmon 24\nrice, green beans\nZorblax Special 18")
+            compose.onNodeWithText("Check the dishes").performClick()
+            waitText("3 dishes read")
+            waitText("Going by USDA's recipe for shrimp scampi")
+            shot("20-menu")
+            compose.onNodeWithText("Couldn't place (1)").assertExists()
+        }
+    }
+
+    @Test fun aSuspectShowsItsDays() {
+        onboarded()
+        val label = runBlocking {
+            val repo = app.container.repo
+            val start = repo.startOf(repo.today() - 20)
+            for (d in 0 until 18) {
+                val t = start + d * 86_400_000L
+                val ref = if (d % 3 == 0) "food:pizza" else "food:chicken-rice"
+                val a = repo.analyze(ref)!!
+                repo.logFood(ref, a, a.portion.grams, "1 serving", t + 12 * 3_600_000L, "lunch")
+                app.container.db.bm().insert(BmEntity(time = t + 9 * 3_600_000L, bristol = 4))
+                if (d % 3 == 0) app.container.db.bm().insert(BmEntity(time = t + 31 * 3_600_000L, bristol = 7, urgency = 3))
+                app.container.db.checkins().upsert(CheckInEntity(repo.epochDay(t), overall = 3, nicotine = "usual"))
+            }
+            app.container.insights.refresh().suspects.first().label
+        }
+        ActivityScenario.launch(MainActivity::class.java).also { scenario = it }.use {
+            waitText("Log BM")
+            compose.onNodeWithText("Insights").performClick()
+            waitText(label)
+            compose.onAllNodes(hasText(label, substring = true) and hasClickAction()).onFirst().performClick()
+            waitText("Chance it's a real effect")
+            scrollTo("Show me the days")
+            scrollTo("BM, type 7 (bad)")
+            shot("21-suspect-days")
+        }
+    }
+
     private fun scrollTo(text: String) = compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(text))
 }

@@ -96,6 +96,9 @@ fun TodayScreen() {
     val challenge by remember { c.db.challenges().active() }.collectAsState(initial = null)
     var editingQuick by remember { mutableStateOf<QuickEventEntity?>(null) }
     LaunchedEffect(Unit) { if (c.insights.report.value == null) runCatching { c.insights.refresh() } }
+    // What's usually eaten now, for one-tap logging; redone as foods are logged (or undone).
+    var usuals by remember { mutableStateOf(repo.usualsCached()) }
+    LaunchedEffect(isToday, foods.size) { if (isToday) usuals = runCatching { repo.usuals() }.getOrNull() }
 
     val daysBms = bms.filter { it.time in start until end }
     val daysSymptoms = symptoms.filter { it.time in start until end }
@@ -150,6 +153,7 @@ fun TodayScreen() {
                     if (prefs.nicotineTracking) AssistChip(onClick = { quick("nicotine", "Extra pouch") }, label = { Text("+ Pouch") }, leadingIcon = { Icon(Icons.Filled.Add, null, Modifier.size(18.dp)) })
                 }
             }
+            usuals?.takeIf { it.usualMeal != null || it.foods.isNotEmpty() }?.let { u -> item(key = "usual") { UsualCard(u) } }
 
             // The latest BM was bad: explain it.
             val lastBad = daysBms.firstOrNull()?.takeIf { prefs.badBmRule.isBad(com.baastiklabs.pickless.core.detective.BmLog(it.id, it.time, it.bristol, it.urgency, it.accident)) }

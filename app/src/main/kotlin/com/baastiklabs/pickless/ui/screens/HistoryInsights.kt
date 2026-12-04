@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -45,6 +47,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.baastiklabs.pickless.core.detective.BmLog
+import com.baastiklabs.pickless.core.detective.EvidenceDay
 import com.baastiklabs.pickless.core.detective.Explanation
 import com.baastiklabs.pickless.core.detective.FeatureKind
 import com.baastiklabs.pickless.core.detective.Suspect
@@ -184,6 +187,7 @@ fun InsightsScreen() {
     val report by c.insights.report.collectAsState()
     val busy by c.insights.busy.collectAsState()
     val weekly by c.db.weekly().all().collectAsState(initial = emptyList())
+    val week by c.insights.weekly.collectAsState()
     LaunchedEffect(Unit) { runCatching { c.insights.refresh() } }
     LazyColumn(Modifier.statusBarsPadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
@@ -195,6 +199,7 @@ fun InsightsScreen() {
         }
         val r = report
         if (r == null) { item { Hint("Working it out…") }; return@LazyColumn }
+        week?.takeIf { it.bmsThisWeek + it.bmsLastWeek + it.daysLogged > 0 }?.let { d -> item(key = "week") { WeekCard(d) } }
         if (!r.quality.solid) item {
             Banner("Early read: still learning", "This is a little inaccurate right now and will firm up as you log. To get there: ${r.quality.missing.joinToString("; ")}.", Pal.signals.caution, Pal.signals.cautionBg)
         }
@@ -305,6 +310,7 @@ fun SuspectScreen(key: String) {
     val sym = key.startsWith("sym:")
     val k = key.removePrefix("sym:")
     val s = report?.let { r -> (if (sym) r.symptomSuspects else r.suspects + r.lifestyle).firstOrNull { it.key == k } }
+    var showAllDays by rememberSaveable { mutableStateOf(false) }
     Page(s?.label ?: "Suspect") {
         if (s == null) { item { Hint("This suspect isn't in the latest report.") }; return@Page }
         item {
@@ -348,18 +354,73 @@ fun SuspectScreen(key: String) {
             }
         }
         if (s.evidence.isNotEmpty()) {
-            item { SectionTitle("Day by day") }
-            s.evidence.forEach { e ->
-                item {
-                    val (fg, bg) = if (e.bad) Pal.signals.avoid to Pal.signals.avoidBg else Pal.signals.good to Pal.signals.goodBg
-                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp)).background(bg).padding(10.dp)) {
-                        Column(Modifier.weight(1f)) {
-                            Text(LocalDate.ofEpochDay(e.epochDay).format(DateTimeFormatter.ofPattern("EEE MMM d")), style = MaterialTheme.typography.labelLarge)
-                            if (e.eaten.isNotEmpty()) Hint(e.eaten.joinToString())
-                        }
-                        Text(e.outcome, color = fg, style = MaterialTheme.typography.bodySmall)
-                    }
+            item {
+                SectionTitle("Show me the days")
+                Hint(
+                    (if (sym) "Each time you had it, newest first, and any symptoms in the 8 hours after." else "Each day you had it, newest first: the meals, then the BMs that followed.") +
+                        " Tap a day to check or fix what's logged: one wrong entry can make or break a suspect.",
+                    Modifier.padding(bottom = 6.dp),
+                )
+            }
+            itemsIndexed(if (showAllDays) s.evidence else s.evidence.take(10), key = { i, e -> "e$i-${e.epochDay}" }) { _, e -> EvidenceCard(e) { nav.navigate("day/${e.epochDay}") } }
+            if (s.evidence.size > 10 && !showAllDays) item { TextButton(onClick = { showAllDays = true }) { Text("Show all ${s.evidence.size}") } }
+        }
+    }
+}
+
+/** The last 7 days against the 7 before: bad BMs, how the suspects moved, the next step. */
+@Composable
+fun WeekCard(d: com.baastiklabs.pickless.core.detective.WeeklyDigest) {
+    InfoCard(container = MaterialTheme.colorScheme.primaryContainer) {
+        Text("This week", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Text(d.headline, style = MaterialTheme.typography.titleMedium)
+        if (d.lines.isNotEmpty()) Spacer(Modifier.height(4.dp))
+        d.lines.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 1.dp)) }
+    }
+}
+
+/** One day of a suspect's evidence: what was eaten when, and what came after. */
+@Composable
+private fun EvidenceCard(e: EvidenceDay, onClick: () -> Unit) {
+    val sig = Pal.signals
+    val (fg, bg) = if (e.bad) sig.avoid to sig.avoidBg else sig.good to sig.goodBg
+    // A BM the next morning says which day it was on, so it doesn't read as coming before the meal.
+    val zone = java.time.ZoneId.systemDefault()
+    fun dayOf(t: Long) = java.time.Instant.ofEpochMilli(t).atZone(zone).toLocalDate()
+    fun at(t: Long) = dayOf(t).let { d -> if (d.toEpochDay() == e.epochDay) timeText(t) else d.format(DateTimeFormatter.ofPattern("EEE")) + " " + timeText(t) }
+    val timeWidth = if ((e.bms.map { it.time } + e.symptoms.map { it.time }).any { dayOf(it).toEpochDay() != e.epochDay }) 100.dp else 76.dp
+    InfoCard(onClick = onClick, container = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.padding(vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(LocalDate.ofEpochDay(e.epochDay).format(DateTimeFormatter.ofPattern("EEE, MMM d")), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Pill(e.outcome, fg, bg)
+        }
+        Spacer(Modifier.height(6.dp))
+        if (e.meals.isEmpty() && e.eaten.isNotEmpty()) Text(e.eaten.joinToString(), style = MaterialTheme.typography.bodyMedium)
+        e.meals.forEach { m ->
+            Row(Modifier.padding(vertical = 1.dp)) {
+                Text(at(m.time), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(timeWidth))
+                Text(m.names.joinToString(), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            }
+        }
+        val firstMeal = e.meals.minOfOrNull { it.time }
+        if (e.bms.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            e.bms.forEach { b ->
+                Row(Modifier.padding(vertical = 1.dp)) {
+                    Text(at(b.time), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(timeWidth))
+                    Text(
+                        "BM, type ${b.bristol}${if (b.bad) " (bad)" else ""}${if (firstMeal != null && b.time < firstMeal) ", before it" else ""}",
+                        style = MaterialTheme.typography.bodyMedium, color = if (b.bad) sig.avoid else MaterialTheme.colorScheme.onSurface,
+                    )
                 }
+            }
+        } else if (e.symptoms.isEmpty() && !e.outcome.startsWith("nothing")) {
+            Hint("No BMs logged after it that day or the next morning.")
+        }
+        e.symptoms.forEach { y ->
+            Row(Modifier.padding(vertical = 1.dp)) {
+                Text(at(y.time), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(timeWidth))
+                Text("${y.type.replaceFirstChar { it.uppercase() }}${com.baastiklabs.pickless.ui.components.severityLabels.getOrNull(y.severity)?.let { ", ${it.lowercase()}" } ?: ""}", style = MaterialTheme.typography.bodyMedium, color = sig.caution)
             }
         }
     }

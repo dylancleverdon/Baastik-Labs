@@ -84,6 +84,23 @@ class GenericFoods(val foods: List<GenericFood>, val ingredients: Map<String, Us
             .asSequence().map { it.first }.distinctBy { it.name.lowercase() }.take(limit).toList()
     }
 
+    /**
+     * The "as eaten" recipe that is this dish ("Tiramisu", "Chicken pot pie" is "Pot pie, chicken"):
+     * every word of [name] besides menu words ("house", "classic") is in the food's name, which says
+     * at most one thing more before its details, and not a thing that makes it another dish
+     * ("Meatloaf sandwich" isn't meatloaf, "Gnocchi, cheese" isn't plain gnocchi). Null when nothing is that close.
+     */
+    fun dish(name: String): GenericFood? {
+        val q = TextNorm.words(name).filter { it !in menuWords }
+        if (q.isEmpty()) return null
+        val qs = q.map(TextNorm::stem).toSet()
+        return search(q.joinToString(" "), 10).firstOrNull { f ->
+            if (!f.isRecipe || f.branded || !qs.all { it in f.stems }) return@firstOrNull false
+            val extra = (0 until f.coreWords).filter { f.stems[it] !in qs && f.words[it] !in plainWords }
+            extra.size <= 1 && extra.none { f.stems[it] in otherDish }
+        }
+    }
+
     private fun score(f: GenericFood, q: List<String>, qs: List<String>): Double? {
         var score = 0.0
         val hit = BooleanArray(f.words.size)
@@ -124,6 +141,14 @@ class GenericFoods(val foods: List<GenericFood>, val ingredients: Map<String, Us
         private val notBrands = setOf("NFS", "BBQ", "USDA", "NS")
         /** How a food was prepared, which doesn't make a name less of a match. */
         private val plainWords = setOf("raw", "cooked", "plain", "fresh", "frozen", "canned", "dried", "nfs", "regular", "prepared", "unprepared", "whole")
+        /** Words that make a food something else than the dish it's named after. */
+        private val otherDish = setOf(
+            "sandwich", "sub", "wrap", "burger", "pizza", "salad", "dressing", "sauce", "gravy", "dip", "spread", "filling", "topping",
+            "mix", "baby", "cereal", "bar", "chip", "juice", "drink", "beverage", "flavored", "stick", "nugget", "cheese", "cream", "creamed",
+            "chocolate", "sweetened",
+        ).map(TextNorm::stem).toSet()
+        /** Words menus add to a dish's name that don't say what it is. */
+        internal val menuWords = setOf("house", "our", "classic", "signature", "homemade", "famous", "chef", "chefs", "special", "the", "with", "and", "traditional", "original", "fresh", "style")
 
         fun load(): GenericFoods {
             val stream = GenericFoods::class.java.getResourceAsStream(RESOURCE) ?: error("missing $RESOURCE")

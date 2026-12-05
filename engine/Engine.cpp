@@ -1276,18 +1276,27 @@ namespace tutti
                         // wait until it stops changing, and retry for a while if it can't be read.
                         juce::String error;
                         std::optional<std::string> h;
+                        const auto started = juce::Time::getMillisecondCounterHiRes();
                         for (int attempt = 0; attempt < 12 && ! h; ++attempt)
                         {
                             // Leave a new recording alone while Live finishes it: Live reopens the
                             // file right after recording stops, and on Windows that can fail
                             // (leaving the clip offline) if anyone else has it open just then.
                             juce::Thread::sleep (attempt > 0 ? 2500 : 2000);
-                            for (int settle = 0, still = 0; settle < 60 && still < 4; ++settle)
+                            int still = 0;
+                            for (int settle = 0; settle < 60 && still < 4; ++settle)
                             {
                                 const auto size = path.getSize();
                                 const auto modified = path.getLastModificationTime();
                                 juce::Thread::sleep (250);
                                 still = (size == path.getSize() && modified == path.getLastModificationTime()) ? still + 1 : 0;
+                            }
+                            // Still being written (a long take that's still recording): keep
+                            // waiting rather than giving up on it, for up to three hours.
+                            if (still < 4 && juce::Time::getMillisecondCounterHiRes() - started < 3.0 * 3600 * 1000)
+                            {
+                                --attempt;
+                                continue;
                             }
                             h = contentStore.add (path, error);
                         }

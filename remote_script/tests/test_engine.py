@@ -512,7 +512,7 @@ def test_hello_says_which_script_version_is_running():
     song = demo_song()
     bridge = FakeBridge()
     Engine(song, Live.Application.Application(song), Live, bridge).tick()
-    assert bridge.take("hello")[0]["script"] == "11"
+    assert bridge.take("hello")[0]["script"] == "12"
 
 
 def test_hello_names_the_open_set_so_the_app_knows_live_opened_its_file():
@@ -734,22 +734,6 @@ def test_a_note_just_moved_here_isnt_undone_by_older_work_from_others():
     assert clip._notes[nid].velocity == 90               # the rest of their change lands
     assert {"k": "s", "id": note_entity, "v": {"t": 1.5}} in bridge.ops()
     assert e.mirror.props(note_entity)["t"] == 1.5
-
-
-def test_tracks_made_for_others_keep_this_persons_selection():
-    e, song, bridge, _ = make_engine(demo_song())
-    capture(e)
-    clip = song.tracks[1].arrangement_clips[0]
-    song.view.selected_track = song.tracks[1]
-    song.view.detail_clip = clip
-    e.tick()
-    bridge.ops()
-    bridge.inbox.append({"type": "apply", "ops": [
-        {"k": "c", "id": "enewtrack0000001", "t": "track", "p": "song", "v": {"kind": "midi", "name": "Keys", "pos": 0.5}}]})
-    e.tick()
-    assert any(t.name == "Keys" for t in song.tracks)
-    assert song.view.selected_track is song.tracks[[t.name for t in song.tracks].index("Bass")]
-    assert song.view.detail_clip is clip
 
 
 def test_others_changes_to_a_note_reach_live_and_stay():

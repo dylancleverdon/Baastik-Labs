@@ -270,6 +270,13 @@ public:
         suggestions->relay = [this] (const tutti::Json& item) { return engine != nullptr && engine->relaySuggestion (item); };
         engine->onRelayedSuggestion = [this] (const tutti::Json& item) { if (suggestions != nullptr) suggestions->addRelayed (item); };
         engine->onRelayAccepted = [this] (const std::string& id) { if (suggestions != nullptr) suggestions->relayAccepted (id); };
+        engine->onLogsRequested = [this] (const std::string& by, const std::string& note) {
+            if (suggestions == nullptr)
+                return;
+            const auto v = engine->view();
+            suggestions->add ("Problem", "Logs (sent along with " + by + "'s suggestion: " + note + ")", v.myName,
+                              tutti::version::string, tutti::platform::osName().toStdString(), v.liveVersion, collectLogs());
+        };
         suggestions->log = [this] (const std::string& text) {
             juce::MessageManager::callAsync ([this, text] { if (engine != nullptr) engine->logLine (text); });
         };
@@ -632,6 +639,8 @@ private:
         const auto v = engine->view();
         suggestions->add (kind, text, v.myName, tutti::version::string, tutti::platform::osName().toStdString(), v.liveVersion,
                           withLogs ? collectLogs() : juce::String());
+        if (withLogs)
+            engine->askFriendsForLogs (text);
     }
 
     // The end of each log, newest last: Tutti's, its updater's and Live's own (which has the

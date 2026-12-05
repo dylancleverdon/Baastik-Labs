@@ -176,6 +176,10 @@ namespace tutti
         bool relaySuggestion (const Json& item);                       // false: nobody connected
         std::function<void (const Json& item)> onRelayedSuggestion;    // a friend's, to send on
         std::function<void (const std::string& id)> onRelayAccepted;   // a friend took ours
+        // Sending logs with a suggestion asks everyone connected to send theirs too.
+        void askFriendsForLogs (const std::string& note);
+        std::function<void (const std::string& askedBy, const std::string& note)> onLogsRequested;
+        double lastLogsRequest = -1e9;
         void undoMine();
         void sendMessage (const std::string& text);
         void pingMySpot();

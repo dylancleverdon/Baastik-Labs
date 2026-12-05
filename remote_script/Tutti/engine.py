@@ -15,7 +15,7 @@ import time
 from . import livemodel as lm
 from .mirror import Mirror
 
-SCRIPT_VERSION = "11"   # the app asks people to restart Live when its script is newer
+SCRIPT_VERSION = "12"   # the app asks people to restart Live when its script is newer
 PROTOCOL = 1
 APPLY_BUDGET = 400          # entity writes per tick, so a big join doesn't freeze Live
 FULL_SCAN_EVERY = 4.0       # seconds: catch changes that have no listener (warp mode, gain...)
@@ -153,9 +153,7 @@ class Engine(object):
                 self._process_dirty()
                 if self.queue:
                     mine = set(self._automation)
-                    view = self._view_state()
                     self._run_queue()
-                    self._restore_view(view)
                     self._automation = mine  # others' edits we just applied don't count as ours
                     self._process_dirty()
                 if not self.queue:
@@ -338,29 +336,6 @@ class Engine(object):
         if self.mirror.type_of(eid) != "note":
             return False
         return eid in self.notes.get(self.mirror.parent(eid), {}).values()
-
-    def _view_state(self):
-        view = lm.safe(lambda: self.song.view)
-        if view is None:
-            return None
-        return dict((k, lm.safe(lambda k=k: getattr(view, k)))
-                    for k in ("selected_track", "selected_scene", "detail_clip"))
-
-    def _restore_view(self, state):
-        """Creating tracks or clips for others moves Live's selection (and closes the clip being
-        edited): put back what this person had selected, if it's still there."""
-        if not state:
-            return
-        view = lm.safe(lambda: self.song.view)
-        if view is None:
-            return
-        for k in ("selected_track", "selected_scene", "detail_clip"):
-            old = state.get(k)
-            if old is None or lm.safe(lambda k=k: getattr(view, k)) == old:
-                continue
-            if lm.safe(lambda: old.name, None) is None:
-                continue  # deleted meanwhile
-            lm.safe(lambda k=k: setattr(view, k, old))
 
     def _newer_local_keys(self, eid, since):
         """Props of eid this person changed after queued work arrived: the app hadn't seen those

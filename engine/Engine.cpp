@@ -518,6 +518,17 @@ namespace tutti
             }
             return;
         }
+        if (type == "logs_please")
+        {
+            // A friend sent logs with a suggestion: send ours too (at most once a minute).
+            if (now() - lastLogsRequest > 60.0 && onLogsRequested)
+            {
+                lastLogsRequest = now();
+                log (memberName (state.peer) + " sent logs with a suggestion: sending ours too");
+                onLogsRequested (memberName (state.peer), str (frame.json, "note"));
+            }
+            return;
+        }
         if (type == "relay_ok")
         {
             if (onRelayAccepted)
@@ -638,6 +649,15 @@ namespace tutti
     }
 
     // ================================================================== Session::Listener
+
+    void Engine::askFriendsForLogs (const std::string& note)
+    {
+        for (const auto& [peer, linkId] : peerLinks)
+        {
+            log ("asking " + memberName (peer) + " to send their logs too");
+            sendTo (linkId, Json { { "type", "logs_please" }, { "note", note.substr (0, 300) } });
+        }
+    }
 
     bool Engine::relaySuggestion (const Json& item)
     {
@@ -849,7 +869,7 @@ namespace tutti
     {
         // The Remote Script this app ships (remote_script/Tutti/engine.py SCRIPT_VERSION). Live loads
         // scripts only when it starts, so after an update it may still run the old one.
-        constexpr const char* kRemoteScriptVersion = "11";
+        constexpr const char* kRemoteScriptVersion = "12";
     }
 
     bool Engine::liveScriptOutdated() const

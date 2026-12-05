@@ -472,7 +472,7 @@ def test_main_group_and_return_tracks_are_read_without_asking_for_clips():
         clock.t += 5.0
         e.tick()
     assert any(op.get("v", {}).get("name") == "Drum Bus" for op in bridge.ops())
-    assert [m["text"] for m in bridge.take("log")] == []
+    assert [m["text"] for m in bridge.take("log") if not m["text"].startswith("clips/notes:")] == []
     verify(e)
 
     # Joining a song like this binds everything too.
@@ -512,7 +512,7 @@ def test_hello_says_which_script_version_is_running():
     song = demo_song()
     bridge = FakeBridge()
     Engine(song, Live.Application.Application(song), Live, bridge).tick()
-    assert bridge.take("hello")[0]["script"] == "12"
+    assert bridge.take("hello")[0]["script"] == "13"
 
 
 def test_hello_names_the_open_set_so_the_app_knows_live_opened_its_file():

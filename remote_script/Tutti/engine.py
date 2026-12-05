@@ -15,7 +15,7 @@ import time
 from . import livemodel as lm
 from .mirror import Mirror
 
-SCRIPT_VERSION = "12"   # the app asks people to restart Live when its script is newer
+SCRIPT_VERSION = "13"   # the app asks people to restart Live when its script is newer
 PROTOCOL = 1
 APPLY_BUDGET = 400          # entity writes per tick, so a big join doesn't freeze Live
 FULL_SCAN_EVERY = 4.0       # seconds: catch changes that have no listener (warp mode, gain...)
@@ -72,6 +72,8 @@ class Engine(object):
         self.out_ops = []
         self.unsent = []
         self.queue = []      # incoming work: ("apply", ops, seq) / ("reconcile", items, seq)
+        self._diag = {}         # (direction, kind, type) -> count, logged about once a second
+        self._diag_at = 0.0
         self._emit_seq = 0   # counts ops this script sent, so queued work knows what came after it
         self._recent_local = []  # (seq, entity id, prop keys) of ops sent while work was queued
         self.stale = {}
@@ -167,6 +169,7 @@ class Engine(object):
             except Exception as e:
                 self.log("tick error: %r" % (e,))
             self._flush_ops()
+            self._log_diag()
             if self._automation and self.bridge.connected:
                 # Automation only travels with a save: tell the app so it can save for the person.
                 self.bridge.send({"type": "automation", "ids": sorted(self._automation)})
@@ -325,7 +328,27 @@ class Engine(object):
             self.unsent.extend(self.out_ops)
         self.out_ops = []
 
+    def _count(self, direction, op):
+        t = op.get("t") or self.mirror.type_of(op.get("id"))
+        if t in ("clip", "note"):
+            key = (direction, op.get("k"), t)
+            self._diag[key] = self._diag.get(key, 0) + 1
+
+    def _log_diag(self):
+        """What happened to clips and notes lately, so logs show where a change came from."""
+        now = self.clock()
+        if not self._diag or now - self._diag_at < 1.0:
+            return
+        self._diag_at = now
+        names = {"c": "added", "s": "changed", "r": "removed", "x": "rebuilt"}
+        parts = {}
+        for (direction, k, t), n in sorted(self._diag.items()):
+            parts.setdefault(direction, []).append("%d %s %s" % (n, t + "s" if n != 1 else t, names.get(k, k)))
+        self._diag = {}
+        self.log("clips/notes: " + "; ".join("%s: %s" % (d, ", ".join(v)) for d, v in sorted(parts.items())))
+
     def _emit(self, op):
+        self._count("sent", op)
         self.out_ops.append(op)
         self._emit_seq += 1
         if op.get("k") in ("s", "c"):
@@ -873,6 +896,7 @@ class Engine(object):
         for op in ops:
             k = op.get("k")
             eid = op.get("id")
+            self._count("from others", op)
             try:
                 if k == "c":
                     existed = self.mirror.has(eid)
@@ -1290,6 +1314,7 @@ class Engine(object):
 
     def _recreate_clip(self, eid):
         """Moves a clip or changes its audio file: Live's API can't, so make a new one in place."""
+        self._count("from others", {"k": "x", "t": "clip"})
         old = self.live.get(eid)
         track_id = self.mirror.parent(eid)
         track = self.live.get(track_id)

@@ -869,7 +869,7 @@ namespace tutti
     {
         // The Remote Script this app ships (remote_script/Tutti/engine.py SCRIPT_VERSION). Live loads
         // scripts only when it starts, so after an update it may still run the old one.
-        constexpr const char* kRemoteScriptVersion = "12";
+        constexpr const char* kRemoteScriptVersion = "13";
     }
 
     bool Engine::liveScriptOutdated() const

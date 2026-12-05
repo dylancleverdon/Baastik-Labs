@@ -512,7 +512,7 @@ def test_hello_says_which_script_version_is_running():
     song = demo_song()
     bridge = FakeBridge()
     Engine(song, Live.Application.Application(song), Live, bridge).tick()
-    assert bridge.take("hello")[0]["script"] == "13"
+    assert bridge.take("hello")[0]["script"] == "14"
 
 
 def test_hello_names_the_open_set_so_the_app_knows_live_opened_its_file():
@@ -753,3 +753,32 @@ def test_others_changes_to_a_note_reach_live_and_stay():
     hub.pump()
     assert sorted((n.start_time, n.velocity) for n in clip_a._notes.values()) == want
     assert sorted((n.start_time, n.velocity) for n in clip_b._notes.values()) == want
+
+
+def test_cutting_a_long_take_down_reaches_the_other_live_and_stays():
+    a, song_a, b, song_b, _ = joined_pair()
+    hub = Hub([a, b])
+    track_a = song_a.tracks[1]
+    take = track_a.ui_draw_arrangement_clip(32.0, 16.0)
+    ids = [take.ui_add_note(48 + (i % 5), float(i), 0.5) for i in range(16)]
+    hub.pump()
+    # Keep a few chords: delete most notes, move the loop later (past its current end), and
+    # lay a piece of it down somewhere else.
+    for nid in ids[:12]:
+        take.ui_delete_note(nid)
+    take.loop_end = 16.0
+    take.loop_start = 12.0
+    piece = track_a.ui_draw_arrangement_clip(64.0, 4.0)
+    piece.ui_add_note(60, 0.0, 1.0)
+    piece.ui_add_note(64, 0.0, 1.0)
+    hub.pump()
+    b._last_full_scan = a._last_full_scan = -1e9
+    hub.pump()
+
+    def state(track):
+        return sorted((c.start_time, c.loop_start, c.loop_end,
+                       tuple(sorted((n.pitch, n.start_time) for n in c._notes.values())))
+                      for c in track.arrangement_clips)
+    assert state(song_b.tracks[1]) == state(track_a)
+    assert not a.stale and not b.stale
+    assert len(track_a.arrangement_clips) == 3  # the bass clip, the take and the piece

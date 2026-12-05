@@ -15,7 +15,7 @@ import time
 from . import livemodel as lm
 from .mirror import Mirror
 
-SCRIPT_VERSION = "13"   # the app asks people to restart Live when its script is newer
+SCRIPT_VERSION = "14"   # the app asks people to restart Live when its script is newer
 PROTOCOL = 1
 APPLY_BUDGET = 400          # entity writes per tick, so a big join doesn't freeze Live
 FULL_SCAN_EVERY = 4.0       # seconds: catch changes that have no listener (warp mode, gain...)
@@ -695,6 +695,15 @@ class Engine(object):
         before = len(self.out_ops)
         self._sync_song_structure(None)
         stats["new"] = len(self.out_ops) - before
+        described = []
+        for op in self.out_ops[before:]:
+            if op.get("k") == "c" and op.get("t") in ("track", "clip", "device", "scene") and len(described) < 15:
+                v = op.get("v") or {}
+                where = self.mirror.props(op.get("p")).get("name", "") if op.get("t") in ("clip", "device") else ""
+                described.append("%s %r%s%s" % (op["t"], v.get("name", ""), (" on %r" % where) if where else "",
+                                                (" at %s" % v["start"]) if "start" in v else ""))
+        if described:
+            self.log("in Live but not in the shared song: " + "; ".join(described))
         stats["stale"] = len(self.stale)
         self.dirty = set()
         self.log("bound: %s" % stats)
@@ -1310,6 +1319,14 @@ class Engine(object):
         elif "path" in props and full.get("path") and lm.safe(lambda: clip.file_path) != full.get("path"):
             self._recreate_clip(eid)
             return
+        # A loop or marker change can need its partner to be valid (a new end before the
+        # current start): write them as pairs, from the whole clip as it should be.
+        for pair in (("ls", "le"), ("sm", "em")):
+            if any(k in props for k in pair):
+                props = dict(props)
+                for k in pair:
+                    if k not in props and full.get(k) is not None:
+                        props[k] = full[k]
         lm.write_clip(clip, props, self.Live)
 
     def _recreate_clip(self, eid):
@@ -1372,7 +1389,8 @@ class Engine(object):
                 changed.append(n)
         if changed:
             try:
-                clip.apply_note_modifications(tuple(changed) if not isinstance(notes, list) else changed)
+                # Live wants back the vector it handed out, with its notes edited in place.
+                clip.apply_note_modifications(notes)
             except Exception as e:
                 self._mark_stale(cid, "couldn't change notes: %r" % (e,))
 

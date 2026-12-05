@@ -292,22 +292,28 @@ def write_clip(clip, props, Live=None):
 
 
 def _write_markers(clip, props):
-    # Live refuses a start after the end, so order the writes so each one is valid.
+    # Live refuses a start at or after the end, so order the writes so each one is valid:
+    # moving later, the end goes first; otherwise the start does.
     for start_key, end_key, start_attr, end_attr in (("ls", "le", "loop_start", "loop_end"),
                                                       ("sm", "em", "start_marker", "end_marker")):
         start = props.get(start_key)
         end = props.get(end_key)
         if start is None and end is None:
             continue
+        current_start = getattr(clip, start_attr)
         current_end = getattr(clip, end_attr)
-        if start is not None and end is not None and float(start) >= current_end:
-            setattr(clip, end_attr, float(end))
-            setattr(clip, start_attr, float(start))
+        target_start = float(start) if start is not None else current_start
+        target_end = float(end) if end is not None else current_end
+        if same(current_start, target_start) and same(current_end, target_end):
             continue
-        if start is not None and not same(getattr(clip, start_attr), start):
-            setattr(clip, start_attr, float(start))
-        if end is not None and not same(getattr(clip, end_attr), end):
-            setattr(clip, end_attr, float(end))
+        if target_start >= current_end:
+            setattr(clip, end_attr, target_end)
+            setattr(clip, start_attr, target_start)
+        else:
+            if not same(current_start, target_start):
+                setattr(clip, start_attr, target_start)
+            if not same(getattr(clip, end_attr), target_end):
+                setattr(clip, end_attr, target_end)
 
 
 # ---------------------------------------------------------------- notes

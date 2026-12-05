@@ -38,6 +38,22 @@ def _guard():
         raise RuntimeError("Changes cannot be triggered by notifications. You will need to defer your response.")
 
 
+class MidiNoteVector(object):
+    """What Live's get_notes_extended returns: edit its notes in place, then pass it back."""
+
+    def __init__(self, notes):
+        self._items = list(notes)
+
+    def __iter__(self):
+        return iter(self._items)
+
+    def __len__(self):
+        return len(self._items)
+
+    def __getitem__(self, i):
+        return self._items[i]
+
+
 class _Listenable(object):
     _props = ()
 
@@ -77,6 +93,20 @@ class _Listenable(object):
 
     def listener_count(self):
         return sum(len(v) for v in self._listeners.values())
+
+
+def _ordered_prop(name, partner, is_start, message):
+    """Like Live: a loop or marker start must stay before its end."""
+    def getter(self):
+        return self.__dict__.get("_" + name)
+
+    def setter(self, value):
+        other = self.__dict__.get("_" + partner)
+        if other is not None and (float(value) >= other if is_start else float(value) <= other):
+            raise RuntimeError(message)
+        self._set(name, value)
+
+    return property(getter, setter)
 
 
 def _prop(name, readonly=False):
@@ -278,10 +308,10 @@ class FakeClip(_Listenable):
     color = _prop("color")
     muted = _prop("muted")
     looping = _prop("looping")
-    loop_start = _prop("loop_start")
-    loop_end = _prop("loop_end")
-    start_marker = _prop("start_marker")
-    end_marker = _prop("end_marker")
+    loop_start = _ordered_prop("loop_start", "loop_end", True, "Cannot set LoopStart behind LoopEnd")
+    loop_end = _ordered_prop("loop_end", "loop_start", False, "Cannot set LoopEnd before LoopStart")
+    start_marker = _ordered_prop("start_marker", "end_marker", True, "Cannot set StartMarker behind EndMarker")
+    end_marker = _ordered_prop("end_marker", "start_marker", False, "Cannot set EndMarker before StartMarker")
     warping = _prop("warping")
     warp_mode = _prop("warp_mode")
     gain = _prop("gain")
@@ -309,7 +339,7 @@ class FakeClip(_Listenable):
         for n in self._notes.values():
             if from_pitch <= n.pitch < from_pitch + pitch_span and from_time <= n.start_time < from_time + time_span:
                 out.append(n.copy())
-        return tuple(sorted(out, key=lambda n: (n.start_time, n.pitch)))
+        return MidiNoteVector(sorted(out, key=lambda n: (n.start_time, n.pitch)))
 
     def get_all_notes_extended(self):
         return self.get_notes_extended(0, 128, -1e9, 2e9)
@@ -328,6 +358,10 @@ class FakeClip(_Listenable):
 
     def apply_note_modifications(self, notes):
         _guard()
+        if not isinstance(notes, MidiNoteVector):
+            # Live only takes the vector it handed out (edited in place), not a tuple or list.
+            raise TypeError("Python argument types in\n    Clip.apply_note_modifications(Clip, %s)\n"
+                            "did not match C++ signature" % type(notes).__name__)
         for n in notes:
             if n.note_id in self._notes:
                 self._notes[n.note_id] = n.copy()

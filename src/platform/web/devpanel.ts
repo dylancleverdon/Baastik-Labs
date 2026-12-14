@@ -42,9 +42,13 @@ export class DevPanel {
   static readonly SCALES = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
 
   private save(): void {
+    try {
     localStorage.setItem("afterimage.dev", JSON.stringify({ enabled: this.enabled, overlays: this.overlays, timeScale: this.timeScale }));
     localStorage.setItem("afterimage.tuning", JSON.stringify(this.app.tuning));
     localStorage.setItem("afterimage.ratings", JSON.stringify(this.ratings));
+    } catch {
+      /* storage unavailable (e.g. sandboxed preview): settings just won't persist */
+    }
   }
 
   private load(): void {
@@ -262,7 +266,12 @@ export class DevPanel {
       a.download = `afterimage-chunk-ratings-${Date.now()}.json`;
       a.click();
     }, cr);
-    button("Clear", () => { if (confirm("Clear all chunk ratings?")) { this.ratings = []; this.save(); this.refresh(); } }, cr);
+    button("Copy ratings JSON", () => void navigator.clipboard.writeText(JSON.stringify({ version: 1, ratings: this.ratings }, null, 2)).catch(() => {}), cr);
+    let armed = 0;
+    const clear = button("Clear", () => {
+      if (Date.now() - armed > 3000) { armed = Date.now(); clear.textContent = "Click again to clear"; return; }
+      this.ratings = []; this.save(); this.refresh(); clear.textContent = "Clear";
+    }, cr);
 
     h("h4", "Movement tuning (live)");
     const tu = h("div");

@@ -52,7 +52,7 @@ export interface Afterimage { x: number; y: number; facing: 1 | -1; life: number
 
 export interface Door { x: number; themeIndex: number; risky: boolean; }
 
-export type RunMode = "run" | "arena" | "choice" | "dead";
+export type RunMode = "run" | "arena" | "choice" | "dead" | "cleared";
 
 /** A path decision: which door was taken after each boss. Seed + choices reproduce a run. */
 export interface Choice { themeIndex: number; risky: boolean; }
@@ -153,6 +153,11 @@ export class Run {
   /** World x span of the current zone (for things like the sunrise following your progress). */
   zoneStartX = 0;
   zoneEndX = 0;
+  /**
+   * How many zones a run has. Beating the last zone's boss clears the run (this is where item
+   * picks will go); before that, doors lead on to the next zone.
+   */
+  zoneLimit = 1;
   /** Counts section restarts, so tools can tell when an attempt starts over. */
   restarts = 0;
 
@@ -218,7 +223,7 @@ export class Run {
     if (this.shake > 0) this.shake--;
     if (input.rateGood || input.rateBad) this.rate(input.rateGood);
 
-    if (this.mode === "dead") {
+    if (this.mode === "dead" || this.mode === "cleared") {
       this.updateFx();
       return;
     }
@@ -581,6 +586,10 @@ export class Run {
       if (mini) {
         this.mode = "run";
         this.showMessage("CLEAR", 60);
+      } else if (this.zone + 1 >= this.zoneLimit) {
+        this.mode = "cleared";
+        this.events.push("cleared");
+        this.showMessage("SECTION CLEAR", 9999);
       } else {
         this.openDoors();
       }

@@ -31,8 +31,11 @@ export interface Piece {
   lockX?: number;
 }
 
-/** The zone's running order: chunks, a mini-boss, more chunks, then the boss. */
-export const ZONE_LAYOUT: readonly ("chunk" | "mini" | "boss")[] = ["chunk", "chunk", "mini", "chunk", "chunk", "chunk", "boss"];
+/**
+ * The zone's running order. For now: dawn chunks straight into the boss. Mini-boss arenas
+ * ("mini") are supported and can be put back in here.
+ */
+export const ZONE_LAYOUT: readonly ("chunk" | "mini" | "boss")[] = ["chunk", "chunk", "chunk", "chunk", "chunk", "boss"];
 
 export function zoneSpeed(zone: number, index: number, mods: ZoneMods): number {
   return Math.min(150, 58 + zone * 14 + index * 3 + mods.speed);

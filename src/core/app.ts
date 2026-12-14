@@ -7,7 +7,7 @@ import { createTuning, type Tuning } from "./tuning";
  * Screen flow: title -> run -> pause / game over. Platform-agnostic: a platform feeds Input
  * each tick and draws whatever state this exposes.
  */
-export type Screen = "title" | "run" | "pause" | "gameover";
+export type Screen = "title" | "run" | "pause" | "gameover" | "cleared";
 
 export const TITLE_ITEMS = ["class", "seed", "start"] as const;
 export const PAUSE_ITEMS = ["resume", "restart-section", "restart-run", "quit"] as const;
@@ -34,7 +34,8 @@ export class App {
       case "title": return this.updateTitle(input);
       case "run": return this.updateRun(input);
       case "pause": return this.updatePause(input);
-      case "gameover": return this.updateGameOver(input);
+      case "gameover":
+      case "cleared": return this.updateGameOver(input);
     }
   }
 
@@ -77,11 +78,9 @@ export class App {
     }
     run.update(input);
     this.events.push(...run.events);
-    if (run.mode === "dead") {
-      if (run.messageTicks < 9999 - 70) {
-        this.screen = "gameover";
-        this.menuIndex = 0;
-      }
+    if ((run.mode === "dead" || run.mode === "cleared") && run.messageTicks < 9999 - 70) {
+      this.screen = run.mode === "dead" ? "gameover" : "cleared";
+      this.menuIndex = 0;
     }
   }
 

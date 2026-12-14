@@ -14,7 +14,7 @@ const input = new WebInput(window);
 const audio = new WebAudio();
 void audio.loadManifest();
 const dev = new DevPanel(app, (typing) => (input.suspended = typing));
-(window as unknown as { afterimage: unknown }).afterimage = { app, dev };
+(window as unknown as { concrete: unknown }).concrete = { app, dev };
 
 renderer.resize();
 window.addEventListener("resize", () => renderer.resize());

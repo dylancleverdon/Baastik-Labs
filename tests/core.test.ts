@@ -7,6 +7,9 @@ import { hashString, normalizeSeed, Rng } from "../src/core/rng";
 import { Run } from "../src/core/run";
 import { chunkHash, chunkTile, makeChunk, setGround, Tile } from "../src/core/tiles";
 import { createTuning } from "../src/core/tuning";
+import { ZONE_LAYOUT } from "../src/core/track";
+
+const BOSS_INDEX = ZONE_LAYOUT.indexOf("boss");
 import { validateChunk } from "../src/core/validator";
 
 const tuning = createTuning();
@@ -122,34 +125,47 @@ describe("run", () => {
     expect(chunkHash(c.track.pieces[0].chunk)).not.toBe(chunkHash(a.track.pieces[0].chunk));
   });
 
-  it("plays through to a boss, beats it, and takes a door into the next zone", () => {
+  function beatBoss(run: Run) {
+    run.dev.god = true;
+    run.skipToSection(0, BOSS_INDEX);
+    play(run, 3000, bot);
+    expect(run.mode).toBe("arena");
+    expect(run.boss).not.toBeNull();
+    play(run, 120);
+    // Hit weak points directly as they open (aiming isn't what's under test here).
+    for (let i = 0; i < 20000 && run.boss && !run.boss.defeated; i++) {
+      for (const w of run.boss.weakPoints) if (w.open) run.boss.hit(w);
+      play(run, 1);
+    }
+    play(run, 200);
+  }
+
+  it("runs dawn into the boss; beating it clears the run", () => {
     for (const cls of ["blade", "ranger"] as const) {
       const run = new Run({ seed: "BOSSTEST", cls }, tuning);
-      run.dev.god = true;
-      run.skipToSection(0, 6);
-      play(run, 3000, bot);
-      expect(run.mode).toBe("arena");
-      expect(run.boss).not.toBeNull();
-      play(run, 120);
-      // Hit weak points directly as they open (aiming isn't what's under test here).
-      for (let i = 0; i < 20000 && run.boss && !run.boss.defeated; i++) {
-        for (const w of run.boss.weakPoints) if (w.open) run.boss.hit(w);
-        play(run, 1);
-      }
-      play(run, 200);
-      expect(run.mode).toBe("choice");
-      const door = run.doors[0];
-      run.player.body.x = door.x + 12 - 5;
-      play(run, 30);
-      play(run, 1, () => ({ up: true }));
-      expect(run.zone).toBe(1);
-      expect(run.mode).toBe("run");
-      expect(run.choices).toEqual([{ themeIndex: door.themeIndex, risky: door.risky }]);
+      expect(run.theme.id).toBe("dawn");
+      beatBoss(run);
+      expect(run.mode).toBe("cleared");
     }
+  });
+
+  it("with more zones enabled, a door leads into the next zone", () => {
+    const run = new Run({ seed: "BOSSTEST", cls: "blade" }, tuning);
+    run.zoneLimit = 2;
+    beatBoss(run);
+    expect(run.mode).toBe("choice");
+    const door = run.doors[0];
+    run.player.body.x = door.x + 12 - 5;
+    play(run, 30);
+    play(run, 1, () => ({ up: true }));
+    expect(run.zone).toBe(1);
+    expect(run.mode).toBe("run");
+    expect(run.choices).toEqual([{ themeIndex: door.themeIndex, risky: door.risky }]);
   });
 
   it("replaying a seed with a recorded route reaches the same zone", () => {
     const a = new Run({ seed: "ROUTE", cls: "blade", choices: [{ themeIndex: 3, risky: true }] }, tuning);
+    a.zoneLimit = 2;
     a.skipToSection(1, 0);
     expect(a.theme.id).toBe("datacore");
     expect(a.zone).toBe(1);

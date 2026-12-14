@@ -29,11 +29,12 @@ export interface Theme {
  * The first zone is always dawn.
  */
 export const THEMES: readonly Theme[] = [
-  { id: "dawn", name: "FIRST LIGHT", skyTop: "#1d1a4a", skyBottom: "#ff8a5c", glow: "#fff3c4", accent: "#22f0ff", accent2: "#ff4fd8", haze: "#c77d93", celestial: "rising-sun", weather: "motes", bossShape: "sentinel", bossName: "SENTINEL-9", miniName: "PATROL HIVE" },
-  { id: "rooftops", name: "GOLDEN HOUR", skyTop: "#3b1053", skyBottom: "#ff9a3c", glow: "#fff0b0", accent: "#ffd23f", accent2: "#ff5e5e", haze: "#a8506a", celestial: "sun", weather: "embers", bossShape: "spider", bossName: "CRAWLER PRIME", miniName: "SKY TURRET" },
-  { id: "acid", name: "ACID RAIN", skyTop: "#061a14", skyBottom: "#2fbf7a", glow: "#d6ffe9", accent: "#b6ff3d", accent2: "#3dffd8", haze: "#1f6b4f", celestial: "moon", weather: "rain", bossShape: "hive", bossName: "THE BROODMIND", miniName: "SPORE NEST" },
-  { id: "datacore", name: "DATA CORE", skyTop: "#020a2e", skyBottom: "#3d8bff", glow: "#e0f0ff", accent: "#ffffff", accent2: "#5ef1ff", haze: "#244a8e", celestial: "moon", weather: "data", bossShape: "eye", bossName: "OVERSEER", miniName: "FIREWALL" },
-  { id: "spire", name: "CORPORATE SPIRE", skyTop: "#1a0505", skyBottom: "#ff4a3d", glow: "#ffe2c2", accent: "#ffcf5e", accent2: "#ff2b6a", haze: "#7e2424", celestial: "sun", weather: "embers", bossShape: "titan", bossName: "CHAIRMAN", miniName: "EXEC GUARD" },
+  // Greyscale throughout. The only colour in the game is the red of boss weak points.
+  { id: "dawn", name: "FIRST LIGHT", skyTop: "#232323", skyBottom: "#d6d6d6", glow: "#ffffff", accent: "#ffffff", accent2: "#b8b8b8", haze: "#8f8f8f", celestial: "rising-sun", weather: "motes", bossShape: "sentinel", bossName: "SENTINEL-9", miniName: "PATROL HIVE" },
+  { id: "rooftops", name: "GOLDEN HOUR", skyTop: "#2a2a2a", skyBottom: "#c4c4c4", glow: "#f2f2f2", accent: "#f0f0f0", accent2: "#a8a8a8", haze: "#7a7a7a", celestial: "sun", weather: "embers", bossShape: "spider", bossName: "CRAWLER PRIME", miniName: "SKY TURRET" },
+  { id: "acid", name: "ACID RAIN", skyTop: "#0e0e0e", skyBottom: "#7c7c7c", glow: "#e6e6e6", accent: "#e0e0e0", accent2: "#9a9a9a", haze: "#4a4a4a", celestial: "moon", weather: "rain", bossShape: "hive", bossName: "THE BROODMIND", miniName: "SPORE NEST" },
+  { id: "datacore", name: "DATA CORE", skyTop: "#0a0a0a", skyBottom: "#8a8a8a", glow: "#f5f5f5", accent: "#ffffff", accent2: "#a0a0a0", haze: "#505050", celestial: "moon", weather: "data", bossShape: "eye", bossName: "OVERSEER", miniName: "FIREWALL" },
+  { id: "spire", name: "CORPORATE SPIRE", skyTop: "#161616", skyBottom: "#b0b0b0", glow: "#ffffff", accent: "#ededed", accent2: "#9c9c9c", haze: "#666666", celestial: "sun", weather: "embers", bossShape: "titan", bossName: "CHAIRMAN", miniName: "EXEC GUARD" },
 ];
 
 export function themeById(id: string): Theme {

@@ -107,7 +107,7 @@ export class Renderer {
     } else {
       this.drawRun(app.run, overlays, dev);
       if (app.screen === "pause") this.drawMenu("PAUSED", PAUSE_ITEMS.map((i) => ({ resume: "RESUME", "restart-section": "RESTART SECTION", "restart-run": "RESTART SEED", quit: "QUIT TO TITLE" }[i])), app.menuIndex, app.run);
-      if (app.screen === "gameover") this.drawGameOver(app);
+      if (app.screen === "gameover" || app.screen === "cleared") this.drawGameOver(app);
     }
     if (dev.on) this.drawDevHud(app, dev);
   }
@@ -234,7 +234,7 @@ export class Renderer {
             break;
           case "antenna":
             ctx.fillRect(px, topY - 22, 1.5, 22);
-            if ((t + b.blink) % 90 < 45) { ctx.fillStyle = "#ff3b4a"; ctx.fillRect(px - 0.5, topY - 24, 2.5, 2.5); }
+            if ((t + b.blink) % 90 < 45) { ctx.fillStyle = "#ffffff"; ctx.fillRect(px - 0.5, topY - 24, 2.5, 2.5); }
             break;
           case "spire":
             ctx.beginPath(); ctx.moveTo(px - 4, topY); ctx.lineTo(px, topY - 30); ctx.lineTo(px + 4, topY); ctx.fill();
@@ -616,7 +616,7 @@ export class Renderer {
       } else {
         ctx.beginPath(); ctx.ellipse(x + 6, y + 6, 6, 4, 0, 0, 7); ctx.fill();
         ctx.fillRect(x - 3 + Math.sin(t * 0.8) * 2, y, 18, 1.5);
-        ctx.fillStyle = e.fireCd < 30 ? "#ff3040" : run.theme.accent2;
+        ctx.fillStyle = e.fireCd < 30 && Math.floor(t / 3) % 2 ? "#ffffff" : run.theme.accent2;
         ctx.beginPath(); ctx.arc(x + 6, y + 6, 1.8, 0, 7); ctx.fill();
       }
     }
@@ -629,14 +629,15 @@ export class Renderer {
       const x = arena ? bl.x : bl.x - camX;
       if (bl.warn > 0) {
         if (Math.floor(t / 4) % 2) continue;
-        ctx.strokeStyle = bl.soft ? "rgba(255,255,255,0.6)" : "rgba(255,120,40,0.7)";
+        ctx.strokeStyle = bl.soft ? "rgba(255,255,255,0.8)" : "rgba(0,0,0,0.8)";
         ctx.lineWidth = 1;
         ctx.beginPath(); ctx.arc(Math.max(4, Math.min(VIEW_W - 4, x)), Math.max(4, bl.y), bl.r + 2, 0, 7); ctx.stroke();
         continue;
       }
-      ctx.fillStyle = bl.soft ? mixColor(run.theme.accent2, "#ffffff", 0.2, 0.35) : "rgba(255,110,30,0.4)";
-      ctx.beginPath(); ctx.arc(x, bl.y, bl.r + 3, 0, 7); ctx.fill();
-      ctx.fillStyle = bl.soft ? "#ffffff" : "#ffd27a";
+      // Soft bullets (slashable) are white with a dark edge; hard ones are black with a white edge.
+      ctx.fillStyle = bl.soft ? "rgba(0,0,0,0.55)" : "rgba(255,255,255,0.8)";
+      ctx.beginPath(); ctx.arc(x, bl.y, bl.r + 1.5, 0, 7); ctx.fill();
+      ctx.fillStyle = bl.soft ? "#ffffff" : "#000000";
       ctx.beginPath(); ctx.arc(x, bl.y, bl.r - 1, 0, 7); ctx.fill();
     }
     ctx.lineWidth = 1.5;
@@ -682,7 +683,7 @@ export class Renderer {
       ctx.fillText(th.name, x + 12 + 1, floor - 60 + 1);
       ctx.fillStyle = th.accent;
       ctx.fillText(th.name, x + 12, floor - 60);
-      ctx.fillStyle = d.risky ? "#ff4050" : "#7dffb0";
+      ctx.fillStyle = d.risky ? "#ffffff" : "#bdbdbd";
       ctx.fillText(d.risky ? "RISKY  ×1.5" : "SAFE  +1 HP", x + 12, floor - 51);
       const b = run.player.body;
       if (Math.abs(b.x + 5 - (d.x + 12)) < 14) {
@@ -761,7 +762,7 @@ export class Renderer {
       const w = 200, x = (VIEW_W - w) / 2;
       ctx.fillStyle = "rgba(0,0,0,0.7)";
       ctx.fillRect(x - 1, 8, w + 2, 6);
-      ctx.fillStyle = "#ff2a3a";
+      ctx.fillStyle = "#ffffff";
       ctx.fillRect(x, 9, w * run.boss.hpFraction, 4);
       ctx.font = "bold 8px monospace";
       ctx.textAlign = "center";
@@ -829,9 +830,9 @@ export class Renderer {
 
     ctx.textAlign = "center";
     ctx.font = "bold 44px monospace";
-    this.glitchText("AFTERIMAGE", VIEW_W / 2, 78, theme.accent, theme.accent2, t);
+    this.glitchText("CONCRETE", VIEW_W / 2, 78, theme.accent, theme.accent2, t);
     ctx.font = "9px monospace";
-    this.shadowText("A NEON ROGUELIKE RUNNER", VIEW_W / 2, 94, "#fff");
+    this.shadowText("A ROOFTOP ROGUELIKE RUNNER", VIEW_W / 2, 94, "#fff");
 
     const items = [
       `CLASS   ◀ ${app.cls === "blade" ? "BLADE " : "RANGER"} ▶`,
@@ -871,7 +872,7 @@ export class Renderer {
   private drawGameOver(app: App): void {
     const run = app.run!;
     const ctx = this.ctx;
-    this.drawMenu("RUN OVER", GAMEOVER_ITEMS.map((i) => ({ retry: "RETRY THIS SEED", new: "NEW SEED", title: "TITLE" }[i])), app.menuIndex, run);
+    this.drawMenu(app.screen === "cleared" ? "SECTION CLEAR" : "RUN OVER", GAMEOVER_ITEMS.map((i) => ({ retry: "RETRY THIS SEED", new: "NEW SEED", title: "TITLE" }[i])), app.menuIndex, run);
     ctx.font = "9px monospace";
     this.shadowText(`${run.message}  ·  SCORE ${run.score}  ·  ZONE ${run.zone + 1} ${run.theme.name}`, VIEW_W / 2, 104, "#fff");
     this.shadowText(`SEED ${run.seed}${run.choices.length ? "  ·  ROUTE " + run.choices.map((c) => `${c.themeIndex}${c.risky ? "R" : "S"}`).join("-") : ""}`, VIEW_W / 2, 196, "rgba(255,255,255,0.75)");

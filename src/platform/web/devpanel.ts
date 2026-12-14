@@ -43,9 +43,9 @@ export class DevPanel {
 
   private save(): void {
     try {
-    localStorage.setItem("afterimage.dev", JSON.stringify({ enabled: this.enabled, overlays: this.overlays, timeScale: this.timeScale }));
-    localStorage.setItem("afterimage.tuning", JSON.stringify(this.app.tuning));
-    localStorage.setItem("afterimage.ratings", JSON.stringify(this.ratings));
+    localStorage.setItem("concrete.dev", JSON.stringify({ enabled: this.enabled, overlays: this.overlays, timeScale: this.timeScale }));
+    localStorage.setItem("concrete.tuning", JSON.stringify(this.app.tuning));
+    localStorage.setItem("concrete.ratings", JSON.stringify(this.ratings));
     } catch {
       /* storage unavailable (e.g. sandboxed preview): settings just won't persist */
     }
@@ -53,13 +53,13 @@ export class DevPanel {
 
   private load(): void {
     try {
-      const d = JSON.parse(localStorage.getItem("afterimage.dev") ?? "{}");
+      const d = JSON.parse(localStorage.getItem("concrete.dev") ?? "{}");
       if (d.overlays) this.overlays = { ...this.overlays, ...d.overlays };
       if (typeof d.timeScale === "number") this.timeScale = d.timeScale;
       this.enabled = !!d.enabled;
-      const t = JSON.parse(localStorage.getItem("afterimage.tuning") ?? "{}");
+      const t = JSON.parse(localStorage.getItem("concrete.tuning") ?? "{}");
       for (const k of Object.keys(DEFAULT_TUNING) as (keyof Tuning)[]) if (typeof t[k] === "number") this.app.tuning[k] = t[k];
-      this.ratings = JSON.parse(localStorage.getItem("afterimage.ratings") ?? "[]");
+      this.ratings = JSON.parse(localStorage.getItem("concrete.ratings") ?? "[]");
     } catch {
       /* fresh start */
     }
@@ -191,7 +191,7 @@ export class DevPanel {
       return i;
     };
 
-    h("h3", "AFTERIMAGE · BETA TOOLS");
+    h("h3", "CONCRETE · BETA TOOLS");
     this.status = h("div") as HTMLSpanElement;
     this.status.className = "status";
 
@@ -263,7 +263,7 @@ export class DevPanel {
       const blob = new Blob([JSON.stringify({ version: 1, ratings: this.ratings }, null, 2)], { type: "application/json" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `afterimage-chunk-ratings-${Date.now()}.json`;
+      a.download = `concrete-chunk-ratings-${Date.now()}.json`;
       a.click();
     }, cr);
     button("Copy ratings JSON", () => void navigator.clipboard.writeText(JSON.stringify({ version: 1, ratings: this.ratings }, null, 2)).catch(() => {}), cr);

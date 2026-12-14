@@ -8,6 +8,10 @@ roguelike platformer on skyscraper rooftops) lives only on the long-lived `game`
   programs' branches from a game session.
 - Work on a `claude/*` session branch, then merge into `game` to ship. Only push to `game` when
   `npm test` and `npm run typecheck` pass.
+- **Every push to `game` is a release** (`.github/workflows/concrete.yml`): tests, web build, signed
+  APK, Mac app + installer, then `concrete-v<VERSION>.<run>` (prerelease, never "Latest") and the
+  rolling `concrete-channel` release with `manifest.json`. Installed copies pick it up within an
+  hour. Releases never touch other programs' releases.
 
 ## Build and test
 ```
@@ -39,11 +43,35 @@ npm run dev         # local server with rebuild on change (http://localhost:8000
 - `run.ts` is one run; `app.ts` is the screen flow. Platform: `platform/web/` (canvas renderer,
   keyboard+gamepad input, audio, dev panel).
 
+## Apps and updates (no secrets, nothing manual for the player)
+- `desktop/`: Electron shell for Mac (`main.cjs`). Serves the game from `concrete://game/`,
+  preferring a downloaded update in userData over the bundled copy. Hourly it reads
+  `concrete-channel/manifest.json`, downloads a newer game over HTTPS, verifies SHA-256, swaps it
+  in and reloads between runs. Bump `desktop/shell-version` only when `main.cjs`/packaging changes:
+  that makes installed apps offer the new installer. Local test: `CONCRETE_MANIFEST_URL=http://127.0.0.1:...`.
+- `android/`: native Java WebView shell (`MainActivity`, `Updater`), same update scheme, served via
+  `WebViewAssetLoader`. Bump `android/shell-version` when the native code changes. **Never commit
+  a signing key** (public repo): CI signs with the `CONCRETE_KEYSTORE_B64` / `CONCRETE_KEYSTORE_PASSWORD`
+  repo secrets (alias `concrete`) when set, else a throwaway debug key. Game updates don't depend
+  on the key; only installing a new shell over an old one does.
+- `npm run build` also writes `dist/app-game/` (the single-file game + music + `version.json`
+  with `CONCRETE_BUILD_NUMBER`), which both shells bundle.
+- Icons: `node scripts/make-icons.cjs` (needs Playwright) regenerates `desktop/icon.png` and the
+  Android mipmaps.
+
+## Items, save points, chunk library
+- `core/items.ts`: offered 3-at-a-time after each boss (`Run.offers` / `pickItem`). Abilities live
+  on the body (`maxAirJumps`, `maxDashes`, `glide`); the validator always uses the base kit.
+- Save points: beating zone N's boss emits `unlock:N+1`; `App.save` persists it (platform stores it).
+- `chunks/library.json` (format in `core/library.ts`) is mixed into zones (`libraryShare`), each
+  library chunk re-validated at the live speed. Add chunks from the map builder ("Copy library JSON").
+
 ## Beta tools
 Backquote opens the dev panel: time scale, pause/frame-step, practice any section of any seed
 (+route), loop section, replay last attempt, god mode, scroll override, validator route ghost,
 hitboxes, chunk info, chunk rating (`]` good / `[` bad, exported as JSON for the future curated
-chunk library), live tuning.
+chunk library), live tuning. F2 (or the dev panel) opens the **map builder**: paint a chunk, validate it (route
+ghost), playtest it on a loop, save it to your library, load rated chunks, copy library JSON.
 
 ## Music
 The user supplies music: `music/` + `music/tracks.json` (see `music/README.md`).

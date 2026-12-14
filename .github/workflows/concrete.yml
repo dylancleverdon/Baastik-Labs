@@ -1,0 +1,185 @@
+# Concrete: every push to `game` that passes its tests becomes an update.
+#   - concrete-v<version>: a prerelease (never "Latest") with the game, Mac installer and APK.
+#   - concrete-channel: a rolling prerelease whose manifest.json installed copies read hourly.
+# Installed Mac and Android apps swap in the new game automatically (SHA-256 checked); they only
+# offer a new app install when desktop/shell-version or android/shell-version goes up.
+# Optional secrets CONCRETE_KEYSTORE_B64 / CONCRETE_KEYSTORE_PASSWORD give the APK a stable
+# signing key (see CLAUDE.md); everything else needs none.
+name: Concrete
+
+on:
+  push:
+    branches: [game]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: concrete-release
+  cancel-in-progress: false
+
+env:
+  CONCRETE_BUILD_NUMBER: ${{ github.run_number }}
+
+jobs:
+  web:
+    name: Test and build the game
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - id: v
+        run: echo "version=$(tr -d '[:space:]' < VERSION).${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: |
+            dist/concrete.html
+            dist/app-game
+          retention-days: 7
+
+  android:
+    name: Android APK
+    needs: web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: web
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Android SDK
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.0" > /dev/null
+      - name: Bundle the game and build the signed APK
+        env:
+          KEYSTORE_B64: ${{ secrets.CONCRETE_KEYSTORE_B64 }}
+          CONCRETE_KEYSTORE_PASSWORD: ${{ secrets.CONCRETE_KEYSTORE_PASSWORD }}
+        run: |
+          mkdir -p android/app/src/main/assets
+          cp -r web/app-game android/app/src/main/assets/game
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/concrete.jks"
+            export CONCRETE_KEYSTORE="$RUNNER_TEMP/concrete.jks"
+          else
+            echo "::warning::No CONCRETE_KEYSTORE_B64 secret: APK signed with a throwaway key (game updates still work in-app)."
+          fi
+          cd android && ./gradlew --no-daemon assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 7
+
+  mac:
+    name: Mac app (Apple Silicon)
+    needs: web
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: dist
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Build Concrete.app
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          npm ci
+          npm version --no-git-tag-version --allow-same-version "${{ needs.web.outputs.version }}"
+          npx electron-builder --mac dir --arm64 --publish never
+      - name: Sign ad hoc, zip and make the installer
+        run: |
+          set -euo pipefail
+          VERSION="${{ needs.web.outputs.version }}"
+          APP="desktop/out/mac-arm64/Concrete.app"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep "$APP"
+          ditto -c -k --keepParent "$APP" "Concrete-$VERSION-mac.zip"
+          pkgbuild --component "$APP" --install-location /Applications \
+            --identifier com.baastiklabs.concrete --version "$VERSION" Concrete-Installer.pkg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: |
+            Concrete-*-mac.zip
+            Concrete-Installer.pkg
+          retention-days: 7
+
+  publish:
+    name: Publish release and update channel
+    needs: [web, android, mac]
+    if: github.ref == 'refs/heads/game'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: art
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="${{ needs.web.outputs.version }}"
+          BUILD="${{ github.run_number }}"
+          TAG="concrete-v$VERSION"
+          BASE="https://github.com/${{ github.repository }}/releases/download/$TAG"
+          mkdir up
+          cp art/web/concrete.html "up/concrete-game-$VERSION.html"
+          cp art/apk/app-release.apk "up/Concrete-$VERSION.apk"
+          cp art/mac/Concrete-Installer.pkg "up/Concrete-Installer-$VERSION.pkg"
+          cp art/mac/Concrete-*-mac.zip up/
+          for f in art/web/app-game/music/*; do [ -f "$f" ] && cp "$f" "up/music-$(basename "$f")"; done
+          NOTES="$(git log -1 --format=%s)"
+          python3 - "$VERSION" "$BUILD" "$BASE" "$NOTES" "$(cat desktop/shell-version)" "$(cat android/shell-version)" > up/manifest.json <<'PY'
+          import json, sys, os, hashlib, datetime
+          version, build, base, notes, mac_shell, android_shell = sys.argv[1:7]
+          def entry(name):
+              data = open(os.path.join("up", name), "rb").read()
+              return {"url": f"{base}/{name}", "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
+          music = [dict(name=n[len("music-"):], **entry(n)) for n in sorted(os.listdir("up")) if n.startswith("music-")]
+          print(json.dumps({
+              "app": "concrete", "version": version, "build": int(build), "notes": notes,
+              "published": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+              "game": entry(f"concrete-game-{version}.html"),
+              "music": music,
+              "mac": {"shell": int(mac_shell), "pkg": entry(f"Concrete-Installer-{version}.pkg")},
+              "android": {"shell": int(android_shell), "versionCode": int(build), "apk": entry(f"Concrete-{version}.apk")},
+          }, indent=2))
+          PY
+          gh release create "$TAG" up/* --title "Concrete $VERSION" --notes "$NOTES" --prerelease --latest=false --target "$GITHUB_SHA"
+          if ! gh release view concrete-channel > /dev/null 2>&1; then
+            gh release create concrete-channel --title "Concrete (always the newest)" \
+              --notes "Install: Mac → Concrete-Installer.pkg (right-click → Open the first time). Android → Concrete.apk. Installed copies update themselves from manifest.json." \
+              --prerelease --latest=false --target "$GITHUB_SHA"
+          fi
+          cp "up/Concrete-$VERSION.apk" up/Concrete.apk
+          cp "up/Concrete-Installer-$VERSION.pkg" up/Concrete-Installer.pkg
+          cp "up/concrete-game-$VERSION.html" up/concrete.html
+          gh release upload concrete-channel up/manifest.json up/Concrete.apk up/Concrete-Installer.pkg up/concrete.html --clobber
+          echo "Published $TAG"

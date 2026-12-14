@@ -21,5 +21,12 @@ if (serve) {
   const js = readFileSync("dist/game.js", "utf8").replace(/<\/script/g, "<\\/script");
   const html = readFileSync("index.html", "utf8").replace('<script src="game.js"></script>', () => `<script>${js}</script>`);
   writeFileSync("dist/concrete.html", html);
+  // What the Mac and Android shells bundle: the single-file game, music and its build number.
+  const build = parseInt(process.env.CONCRETE_BUILD_NUMBER ?? "0", 10) || 0;
+  const version = `${readFileSync("VERSION", "utf8").trim()}.${build}`;
+  mkdirSync("dist/app-game", { recursive: true });
+  writeFileSync("dist/app-game/index.html", html);
+  if (existsSync("music")) cpSync("music", "dist/app-game/music", { recursive: true });
+  writeFileSync("dist/app-game/version.json", JSON.stringify({ build, version }));
   console.log("built dist/index.html, dist/game.js, dist/concrete.html");
 }

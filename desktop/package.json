@@ -1,0 +1,47 @@
+{
+  "name": "concrete-desktop",
+  "productName": "Concrete",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Concrete for Mac",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist:mac": "electron-builder --mac --arm64 --publish never"
+  },
+  "build": {
+    "appId": "com.baastiklabs.concrete",
+    "productName": "Concrete",
+    "files": [
+      "main.cjs",
+      "shell-version",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../dist/app-game",
+        "to": "game"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.action-games",
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "identity": null,
+      "icon": "icon.png"
+    },
+    "directories": {
+      "output": "out"
+    }
+  },
+  "devDependencies": {
+    "electron": "37.10.3",
+    "electron-builder": "26.18.0"
+  }
+}

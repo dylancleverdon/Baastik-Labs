@@ -1,0 +1,60 @@
+plugins {
+    id "com.android.application"
+}
+
+// Version: VERSION (MAJOR.MINOR) + CI build number. The shell version only changes when this
+// native shell changes; game updates arrive without reinstalling (see Updater.java).
+def versionBase = file("../../VERSION").text.trim()
+def buildNumber = (System.getenv("CONCRETE_BUILD_NUMBER") ?: "1") as int
+def shellVersion = file("../shell-version").text.trim() as int
+// Release signing key: never committed (this repo is public). CI decodes the
+// CONCRETE_KEYSTORE_B64 secret into a file and passes its path and password here. Without it the
+// build falls back to a throwaway debug key: game updates still arrive in-app, but a new app
+// shell would then need uninstalling the old one first.
+def keystorePath = System.getenv("CONCRETE_KEYSTORE")
+def keystorePass = System.getenv("CONCRETE_KEYSTORE_PASSWORD")
+def hasReleaseKey = keystorePath && keystorePass && file(keystorePath).exists()
+
+android {
+    namespace "com.baastiklabs.concrete"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.baastiklabs.concrete"
+        minSdk 24
+        targetSdk 35
+        versionCode Math.max(buildNumber, 1)
+        versionName "${versionBase}.${buildNumber}"
+        buildConfigField "int", "SHELL_VERSION", "${shellVersion}"
+        buildConfigField "String", "MANIFEST_URL", "\"https://github.com/dylancleverdon/Baastik-Labs/releases/download/concrete-channel/manifest.json\""
+    }
+
+    signingConfigs {
+        if (hasReleaseKey) {
+            release {
+                storeFile file(keystorePath)
+                storePassword keystorePass
+                keyAlias "concrete"
+                keyPassword keystorePass
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig hasReleaseKey ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    buildFeatures { buildConfig true }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation "androidx.webkit:webkit:1.12.1"
+}

@@ -7,7 +7,7 @@ simply silent, so you can add tracks one at a time. `.mp3`, `.ogg`, `.m4a` and `
 | --- | --- |
 | `title` | Title screen |
 | `run` | Running, any zone (fallback) |
-| `zone-streets` / `zone-rooftops` / `zone-undercity` / `zone-datacore` / `zone-spire` | Running in that zone (overrides `run`) |
+| `zone-dawn` / `zone-rooftops` / `zone-acid` / `zone-datacore` / `zone-spire` | Running in that zone (overrides `run`) |
 | `miniboss` | Mini-boss fights (falls back to `boss`) |
 | `boss` | Boss fights |
 | `gameover` | Run over screen |

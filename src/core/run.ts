@@ -150,6 +150,9 @@ export class Run {
   message = "";
   messageTicks = 0;
   shake = 0;
+  /** World x span of the current zone (for things like the sunrise following your progress). */
+  zoneStartX = 0;
+  zoneEndX = 0;
   /** Counts section restarts, so tools can tell when an attempt starts over. */
   restarts = 0;
 
@@ -165,6 +168,7 @@ export class Run {
     this.replayChoices = [...(cfg.choices ?? [])];
     this.fx = new Rng(mix(this.seedNum, 99));
     this.track.buildZone(this.seedNum, 0, this.theme, 0, this.mods, tuning);
+    this.zoneEndX = this.track.endCol * TILE;
     const h = this.track.pieces[0].chunk.startHeight;
     this.player = this.makePlayer(40, (ROWS - h) * TILE - 14);
     this.queueEnemies(this.track.pieces);
@@ -183,6 +187,12 @@ export class Run {
   showMessage(text: string, ticks = 120): void {
     this.message = text;
     this.messageTicks = ticks;
+  }
+
+  /** 0..1 progress through the current zone. */
+  get zoneProgress(): number {
+    const span = this.zoneEndX - this.zoneStartX;
+    return span > 0 ? Math.max(0, Math.min(1, (this.camX - this.zoneStartX) / span)) : 0;
   }
 
   get currentPiece(): Piece | undefined {
@@ -619,8 +629,10 @@ export class Run {
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + 1);
     }
     const before = this.track.pieces.length;
+    this.zoneStartX = this.track.endCol * TILE;
     this.track.buildZone(this.seedNum, this.zone, this.theme, this.themeIndex, this.mods, this.tuning);
     this.queueEnemies(this.track.pieces.slice(before));
+    this.zoneEndX = this.track.endCol * TILE;
     this.mode = "run";
     this.scrollSpeed = 0;
     this.showMessage(`${this.theme.name}${choice.risky ? "  ·  RISKY" : ""}`, 150);

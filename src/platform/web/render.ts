@@ -30,25 +30,41 @@ export function mixColor(a: string, b: string, t: number, alpha = 1): string {
   return `rgba(${m(0)},${m(1)},${m(2)},${alpha})`;
 }
 
-interface Building { x: number; w: number; h: number; windows: [number, number, boolean][]; antenna: number; }
-interface Skyline { far: Building[]; near: Building[]; width: number; }
+type Prop = "none" | "tank" | "antenna" | "billboard" | "spire" | "crown";
+interface Building { x: number; w: number; h: number; tiers: number; prop: Prop; propX: number; windows: [number, number, boolean][]; blink: number; }
+interface Cloud { x: number; y: number; w: number; h: number; }
+interface Skyline { far: Building[]; mid: Building[]; clouds: Cloud[]; birds: { x: number; y: number; s: number }[]; width: number; }
+
+/** Horizon line: the city's lower floors sink into haze below it, so you feel high up. */
+const HORIZON = 168;
 
 function makeSkyline(seed: number): Skyline {
   const rng = new Rng(seed);
-  const width = 1200;
-  const layer = (minH: number, maxH: number, minW: number, maxW: number): Building[] => {
+  const width = 1400;
+  const layer = (minH: number, maxH: number, minW: number, maxW: number, gapMax: number, props: number): Building[] => {
     const out: Building[] = [];
     let x = 0;
     while (x < width) {
       const w = rng.int(minW, maxW), h = rng.int(minH, maxH);
       const windows: [number, number, boolean][] = [];
-      for (let wy = 8; wy < h - 6; wy += 7) for (let wx = 4; wx < w - 4; wx += 6) if (rng.chance(0.28)) windows.push([wx, wy, rng.chance(0.5)]);
-      out.push({ x, w, h, windows, antenna: rng.chance(0.3) ? rng.int(6, 22) : 0 });
-      x += w + rng.int(0, 6);
+      for (let wy = 10; wy < h + 40; wy += 6) for (let wx = 3; wx < w - 3; wx += 5) if (rng.chance(0.16)) windows.push([wx, wy, rng.chance(0.4)]);
+      const prop = rng.chance(props) ? rng.pick<Prop>(["tank", "antenna", "billboard", "spire", "crown", "antenna"]) : "none";
+      out.push({ x, w, h, tiers: rng.int(0, 2), prop, propX: rng.range(0.2, 0.7), windows, blink: rng.int(0, 120) });
+      x += w + rng.int(0, gapMax);
     }
     return out;
   };
-  return { far: layer(60, 170, 22, 60), near: layer(40, 120, 30, 80), width };
+  const clouds: Cloud[] = [];
+  for (let i = 0; i < 9; i++) clouds.push({ x: rng.range(0, width), y: rng.range(30, 130), w: rng.range(80, 220), h: rng.range(3, 7) });
+  const birds = Array.from({ length: 6 }, () => ({ x: rng.range(0, VIEW_W), y: rng.range(50, 120), s: rng.range(0.7, 1.2) }));
+  return { far: layer(8, 62, 12, 36, 3, 0.35), mid: layer(36, 120, 34, 80, 30, 0.6), clouds, birds, width };
+}
+
+/** Cheap per-cell hash for decorating terrain without storing anything. */
+function cellHash(c: number, r: number): number {
+  let h = Math.imul(c, 374761393) ^ Math.imul(r, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
 export class Renderer {
@@ -98,51 +114,156 @@ export class Renderer {
 
   // ------------------------------------------------------------ world
 
-  private drawBackground(theme: Theme, camX: number, t: number, boss: BossFight | null): void {
+  /** Where the sun/moon sits. A rising sun climbs out of the skyline as the zone goes on. */
+  private celestial(theme: Theme, camX: number, progress: number): { x: number; y: number; r: number } {
+    const x = 330 - (camX * 0.015) % 60;
+    if (theme.celestial === "rising-sun") return { x, y: HORIZON + 26 - progress * 120, r: 30 };
+    if (theme.celestial === "moon") return { x: x - 120, y: 62, r: 20 };
+    return { x, y: HORIZON - 40, r: 34 };
+  }
+
+  private drawBackground(theme: Theme, camX: number, t: number, boss: BossFight | null, progress: number): void {
     const ctx = this.ctx;
+    const rising = theme.celestial === "rising-sun";
+    // The sky brightens as the sun comes up.
+    const lift = rising ? progress : 0;
+    const top = mixColor(theme.skyTop, theme.skyBottom, 0.08 + lift * 0.35);
     const g = ctx.createLinearGradient(0, 0, 0, VIEW_H);
-    g.addColorStop(0, theme.skyTop);
-    g.addColorStop(0.75, theme.skyBottom);
-    g.addColorStop(1, mixColor(theme.skyBottom, "#ffffff", 0.25));
+    g.addColorStop(0, top);
+    g.addColorStop(0.45, mixColor(theme.skyTop, theme.skyBottom, 0.55 + lift * 0.2));
+    g.addColorStop(HORIZON / VIEW_H, theme.skyBottom);
+    g.addColorStop(1, mixColor(theme.skyBottom, theme.haze, 0.6));
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
-    // Glow disc (sun / moon / reactor), banded like a synthwave sun.
-    const sx = 330 - (camX * 0.02) % 40, sy = 120;
-    ctx.fillStyle = mixColor(theme.glow, theme.skyBottom, 0.2, 0.9);
-    ctx.beginPath();
-    ctx.arc(sx, sy, 58, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = mixColor(theme.skyBottom, theme.skyTop, 0.3, 0.85);
-    for (let i = 0; i < 6; i++) ctx.fillRect(sx - 60, sy + 8 + i * 9, 120, 2 + i * 0.6);
-
     const sky = this.skyline(theme);
-    const layer = (bs: Building[], par: number, base: number, col: string, win: string, win2: string) => {
-      const off = (camX * par) % sky.width;
-      for (let rep = -1; rep <= 1; rep++) {
-        for (const b of bs) {
-          const x = b.x - off + rep * sky.width;
-          if (x > VIEW_W || x + b.w < 0) continue;
-          const y = base - b.h;
-          ctx.fillStyle = col;
-          ctx.fillRect(x, y, b.w, b.h + 200);
-          if (b.antenna) ctx.fillRect(x + b.w / 2 - 1, y - b.antenna, 2, b.antenna);
-          for (const [wx, wy, alt] of b.windows) {
-            ctx.fillStyle = alt ? win : win2;
-            ctx.fillRect(x + wx, y + wy, 2, 3);
-          }
-        }
-      }
-    };
-    layer(sky.far, 0.12, VIEW_H - 40, mixColor(theme.haze, theme.skyBottom, 0.35), mixColor(theme.accent2, theme.skyBottom, 0.3, 0.7), mixColor(theme.accent, theme.skyBottom, 0.4, 0.5));
+    const sun = this.celestial(theme, camX, progress);
 
-    // Only gameplay is pure black; scenery stays in lighter tones so silhouettes always pop.
-    layer(sky.near, 0.35, VIEW_H + 10, mixColor(theme.haze, theme.skyBottom, 0.12), mixColor(theme.accent2, theme.skyBottom, 0.3, 0.8), mixColor(theme.accent, theme.skyBottom, 0.3, 0.6));
+    // Glow + disc.
+    const glow = ctx.createRadialGradient(sun.x, sun.y, sun.r * 0.5, sun.x, sun.y, sun.r * (theme.celestial === "moon" ? 3 : 6));
+    glow.addColorStop(0, mixColor(theme.glow, theme.skyBottom, 0, theme.celestial === "moon" ? 0.35 : 0.6));
+    glow.addColorStop(1, mixColor(theme.glow, theme.skyBottom, 0, 0));
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    ctx.fillStyle = theme.celestial === "moon" ? mixColor(theme.glow, theme.skyTop, 0.1) : theme.glow;
+    ctx.beginPath(); ctx.arc(sun.x, sun.y, sun.r, 0, Math.PI * 2); ctx.fill();
+    if (theme.celestial !== "moon") {
+      // Synthwave bands cut through the lower half of the sun.
+      ctx.fillStyle = mixColor(theme.skyBottom, theme.skyTop, 0.15, 0.9);
+      for (let i = 0; i < 5; i++) {
+        const by = sun.y + 4 + i * 6;
+        if (by < sun.y + sun.r) ctx.fillRect(sun.x - sun.r - 2, by, sun.r * 2 + 4, 1 + i * 0.6);
+      }
+    }
+    if (rising) {
+      // Long light shafts fanning from the sun while it's low.
+      ctx.save();
+      ctx.globalAlpha = 0.08 * (1 - progress * 0.6);
+      ctx.fillStyle = theme.glow;
+      for (let i = -4; i <= 4; i++) {
+        const a = -Math.PI / 2 + i * 0.28 + Math.sin(t * 0.004 + i) * 0.02;
+        ctx.beginPath();
+        ctx.moveTo(sun.x, sun.y);
+        ctx.lineTo(sun.x + Math.cos(a - 0.05) * 600, sun.y + Math.sin(a - 0.05) * 600);
+        ctx.lineTo(sun.x + Math.cos(a + 0.05) * 600, sun.y + Math.sin(a + 0.05) * 600);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Thin cloud streaks, lit from below by the sun.
+    for (const c of sky.clouds) {
+      const x = ((c.x - camX * 0.04 - t * 0.05) % sky.width + sky.width) % sky.width - 200;
+      if (x > VIEW_W || x + c.w < 0) continue;
+      ctx.fillStyle = mixColor(theme.haze, theme.skyTop, 0.3, 0.55);
+      ctx.fillRect(x, c.y, c.w, c.h);
+      ctx.fillStyle = mixColor(theme.glow, theme.skyBottom, 0.35, 0.5);
+      ctx.fillRect(x + 6, c.y + c.h - 1, c.w - 12, 1);
+    }
+    if (theme.weather === "motes") this.drawBirds(theme, sky, camX, t);
+
+    // Far skyscraper tops (pale with distance), then a haze bank swallowing their lower floors.
+    this.drawTowers(theme, sky.far, sky.width, camX * 0.1, HORIZON + 30, mixColor(theme.haze, theme.skyBottom, 0.5), 0.35, t, sun.x);
+    const fog = ctx.createLinearGradient(0, HORIZON - 30, 0, VIEW_H);
+    fog.addColorStop(0, mixColor(theme.haze, theme.skyBottom, 0.4, 0));
+    fog.addColorStop(0.35, mixColor(theme.haze, theme.skyBottom, 0.4, 0.75));
+    fog.addColorStop(1, mixColor(theme.haze, theme.skyBottom, 0.3, 0.95));
+    ctx.fillStyle = fog;
+    ctx.fillRect(0, HORIZON - 30, VIEW_W, VIEW_H);
+
+    // Mid towers: rooftops around your height, with water tanks, antennas, billboards.
+    this.drawTowers(theme, sky.mid, sky.width, camX * 0.28, VIEW_H + 40, mixColor(theme.haze, theme.skyTop, 0.35), 0.7, t, sun.x);
 
     // The boss *is* the background: drawn over the city, under the play space.
     if (boss) this.drawBoss(theme, boss, t);
 
+    // Far below, the street glows up through the gaps between buildings.
+    const street = ctx.createLinearGradient(0, VIEW_H - 50, 0, VIEW_H);
+    street.addColorStop(0, mixColor(theme.accent2, theme.haze, 0.5, 0));
+    street.addColorStop(1, mixColor(theme.accent2, theme.haze, 0.3, 0.45));
+    ctx.fillStyle = street;
+    ctx.fillRect(0, VIEW_H - 50, VIEW_W, 50);
+
     this.drawWeather(theme, t);
+  }
+
+  private drawTowers(theme: Theme, bs: Building[], width: number, off: number, base: number, col: string, lights: number, t: number, sunX: number): void {
+    const ctx = this.ctx;
+    off = ((off % width) + width) % width;
+    const lit = mixColor(theme.glow, theme.skyBottom, 0.2, 0.55);
+    for (let rep = -1; rep <= 1; rep++) {
+      for (const b of bs) {
+        const x = b.x - off + rep * width;
+        if (x > VIEW_W + 10 || x + b.w < -10) continue;
+        const y = base - b.h - 40;
+        ctx.fillStyle = col;
+        // Setback tiers give the tops a skyscraper profile.
+        ctx.fillRect(x, y, b.w, VIEW_H - y);
+        for (let k = 1; k <= b.tiers; k++) {
+          const inset = (b.w * k) / 6;
+          ctx.fillRect(x + inset, y - k * 7, b.w - inset * 2, 8);
+        }
+        const topY = y - b.tiers * 7;
+        const px = x + b.w * b.propX;
+        switch (b.prop) {
+          case "tank":
+            ctx.fillRect(px - 5, topY - 12, 10, 8);
+            ctx.fillRect(px - 4, topY - 4, 1, 4); ctx.fillRect(px + 3, topY - 4, 1, 4);
+            ctx.beginPath(); ctx.moveTo(px - 6, topY - 12); ctx.lineTo(px, topY - 16); ctx.lineTo(px + 6, topY - 12); ctx.fill();
+            break;
+          case "antenna":
+            ctx.fillRect(px, topY - 22, 1.5, 22);
+            if ((t + b.blink) % 90 < 45) { ctx.fillStyle = "#ff3b4a"; ctx.fillRect(px - 0.5, topY - 24, 2.5, 2.5); }
+            break;
+          case "spire":
+            ctx.beginPath(); ctx.moveTo(px - 4, topY); ctx.lineTo(px, topY - 30); ctx.lineTo(px + 4, topY); ctx.fill();
+            break;
+          case "crown":
+            for (let i = 0; i < 4; i++) ctx.fillRect(x + 2 + i * (b.w - 6) / 3, topY - 6, 2, 6);
+            break;
+          case "billboard": {
+            const bw = Math.min(30, b.w - 4);
+            ctx.fillRect(px - 1, topY - 6, 2, 6);
+            ctx.fillRect(px - bw / 2, topY - 20, bw, 14);
+            ctx.strokeStyle = (t + b.blink) % 200 < 190 ? mixColor(theme.accent2, "#ffffff", 0.2, 0.85) : "rgba(0,0,0,0)";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(px - bw / 2 + 1.5, topY - 18.5, bw - 3, 11);
+            ctx.fillStyle = mixColor(theme.accent, "#ffffff", 0.3, 0.6);
+            ctx.fillRect(px - bw / 2 + 4, topY - 14, bw * 0.4, 2);
+            break;
+          }
+        }
+        // Sun-side edge catches the light.
+        ctx.fillStyle = lit;
+        if (x + b.w < sunX) ctx.fillRect(x + b.w - 1, y, 1, VIEW_H - y);
+        else if (x > sunX) ctx.fillRect(x, y, 1, VIEW_H - y);
+        for (const [wx, wy, alt] of b.windows) {
+          ctx.fillStyle = alt ? mixColor(theme.accent2, theme.skyBottom, 0.3, lights * 0.8) : mixColor(theme.glow, theme.skyBottom, 0.3, lights * 0.5);
+          ctx.fillRect(x + wx, y + wy, 2, 2);
+        }
+      }
+    }
   }
 
   private drawWeather(theme: Theme, t: number): void {
@@ -169,12 +290,34 @@ export class Renderer {
           ctx.fillStyle = mixColor(theme.accent, "#ffffff", 0.3, 0.5);
           ctx.beginPath(); ctx.arc(x, y, 1.4 * d.s, 0, 7); ctx.fill();
           break;
+        case "motes":
+          y = (d.y - t * 0.15 * d.s + VIEW_H * 10) % VIEW_H;
+          x = (d.x + t * 0.2 * d.s + Math.sin(t * 0.01 + d.y) * 8) % VIEW_W;
+          ctx.fillStyle = mixColor(theme.glow, "#ffffff", 0.3, 0.35);
+          ctx.fillRect(x, y, 1.2, 1.2);
+          break;
         case "data":
           y = (d.y + t * 2.5 * d.s) % VIEW_H;
           ctx.fillStyle = mixColor(theme.accent2, "#ffffff", 0.4, 0.4);
           ctx.fillRect(Math.round(x / 8) * 8, y, 1, 5);
           break;
       }
+    }
+  }
+
+  private drawBirds(theme: Theme, sky: Skyline, camX: number, t: number): void {
+    const ctx = this.ctx;
+    ctx.strokeStyle = mixColor(theme.skyTop, theme.haze, 0.3, 0.8);
+    ctx.lineWidth = 1;
+    for (const b of sky.birds) {
+      const x = ((b.x + t * 0.25 * b.s - camX * 0.06) % (VIEW_W + 40) + VIEW_W + 40) % (VIEW_W + 40) - 20;
+      const y = b.y + Math.sin(t * 0.02 + b.x) * 4;
+      const f = Math.sin(t * 0.25 * b.s + b.x) * 2;
+      ctx.beginPath();
+      ctx.moveTo(x - 3 * b.s, y - f);
+      ctx.lineTo(x, y);
+      ctx.lineTo(x + 3 * b.s, y - f);
+      ctx.stroke();
     }
   }
 
@@ -310,6 +453,7 @@ export class Renderer {
     const theme = run.theme;
     const c0 = Math.floor(camX / TILE) - 1, c1 = c0 + Math.ceil(VIEW_W / TILE) + 2;
     const tr = run.track;
+    const sunX = this.celestial(theme, camX, run.zoneProgress).x;
     for (let c = c0; c <= c1; c++) {
       const x = c * TILE - camX;
       for (let r = 0; r < ROWS; r++) {
@@ -318,7 +462,32 @@ export class Renderer {
         if (t === Tile.Solid) {
           ctx.fillStyle = "#000";
           ctx.fillRect(x, y, TILE + 0.5, TILE + 0.5);
-          if (tr.tileAt(c, r - 1) !== Tile.Solid) {
+          const roof = tr.tileAt(c, r - 1) !== Tile.Solid && tr.tileAt(c, r - 1) !== Tile.Spike;
+          // Building faces: a few dim windows well below the roofline (never near where you stand).
+          if (!roof && tr.tileAt(c, r - 2) === Tile.Solid) {
+            for (let k = 0; k < 4; k++) {
+              const hsh = cellHash(c * 4 + k, r);
+              if (hsh < 0.18) {
+                ctx.fillStyle = hsh < 0.06 ? mixColor(theme.accent2, "#000000", 0.35, 0.55) : mixColor(theme.glow, "#000000", 0.45, 0.35);
+                ctx.fillRect(x + 2 + (k % 2) * 8, y + 3 + (k >> 1) * 7, 3, 3);
+              }
+            }
+          }
+          // Building edge facing the sun picks up a thin rim of light.
+          if (tr.tileAt(c + 1, r) !== Tile.Solid && sunX > x) {
+            ctx.fillStyle = mixColor(theme.glow, theme.skyBottom, 0.2, roof ? 0.6 : 0.3);
+            ctx.fillRect(x + TILE - 1, y, 1, TILE);
+          } else if (tr.tileAt(c - 1, r) !== Tile.Solid && sunX < x) {
+            ctx.fillStyle = mixColor(theme.glow, theme.skyBottom, 0.2, roof ? 0.6 : 0.3);
+            ctx.fillRect(x, y, 1, TILE);
+          }
+          if (roof) {
+            // Parapet lip overhanging the edges.
+            ctx.fillStyle = "#000";
+            if (tr.tileAt(c - 1, r) === Tile.Empty) ctx.fillRect(x - 1.5, y, 2, 4);
+            if (tr.tileAt(c + 1, r) === Tile.Empty) ctx.fillRect(x + TILE - 0.5, y, 2, 4);
+          }
+          if (roof) {
             ctx.fillStyle = mixColor(theme.accent, "#000000", 0, 0.35);
             ctx.fillRect(x, y - 1, TILE, 3);
             ctx.fillStyle = theme.accent;
@@ -630,7 +799,7 @@ export class Renderer {
     ctx.save();
     if (run.shake > 0) ctx.translate((Math.random() - 0.5) * run.shake * 0.6, (Math.random() - 0.5) * run.shake * 0.6);
     const camX = run.camX;
-    this.drawBackground(run.theme, camX, t, run.boss);
+    this.drawBackground(run.theme, camX, t, run.boss, run.zoneProgress);
     this.drawTerrain(run, camX);
     this.drawDoors(run, camX, t);
     this.drawEnemies(run, camX, t);
@@ -649,7 +818,7 @@ export class Renderer {
     const t = app.tick;
     const theme = THEMES[0];
     const camX = t * 1.2;
-    this.drawBackground(theme, camX, t, null);
+    this.drawBackground(theme, camX, t, null, 0.3 + 0.12 * Math.sin(t * 0.004));
     ctx.fillStyle = "#000";
     ctx.fillRect(0, VIEW_H - 40, VIEW_W, 40);
     ctx.fillStyle = theme.accent;

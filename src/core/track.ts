@@ -1,9 +1,12 @@
 import { ROWS, VIEW_COLS } from "./constants";
 import { buildChunk, type BuiltChunk } from "./generator";
-import { mix } from "./rng";
+import { chunkFromLibrary, type ChunkLibrary, type LibraryChunk } from "./library";
+import { mix, Rng } from "./rng";
 import { makeChunk, setChunkTile, setGround, Tile, type Chunk, type TileQuery } from "./tiles";
 import type { Theme } from "./themes";
 import type { Tuning } from "./tuning";
+import { validateChunk } from "./validator";
+import { marginFor } from "./generator";
 
 export const CHUNK_WIDTH = 56;
 export const ARENA_LEAD = 4;
@@ -26,6 +29,8 @@ export interface Piece {
   difficulty: number;
   /** Present for generated chunks: seed, attempts, validator route. */
   built?: BuiltChunk;
+  /** Present when the chunk came from the curated library. */
+  libraryId?: string;
   boss?: "mini" | "boss";
   /** Arena only: world x where the camera locks. */
   lockX?: number;
@@ -95,14 +100,25 @@ export class Track implements TileQuery {
   }
 
   /** Build a whole zone up front (generated + validated) and append it. */
-  buildZone(runSeed: number, zone: number, theme: Theme, themeIndex: number, mods: ZoneMods, tuning: Tuning): void {
+  buildZone(runSeed: number, zone: number, theme: Theme, themeIndex: number, mods: ZoneMods, tuning: Tuning, library?: ChunkLibrary, libraryShare = 0.5): void {
     const zoneSeed = mix(runSeed, zone, themeIndex, Math.round(mods.difficulty * 100));
+    const pickRng = new Rng(mix(zoneSeed, 404));
+    const used = new Set<string>();
     ZONE_LAYOUT.forEach((kind, index) => {
       const startCol = this.endCol;
       const startHeight = this.endHeight;
       const scrollSpeed = zoneSpeed(zone, index, mods);
       const difficulty = zoneDifficulty(zone, index, mods);
       if (kind === "chunk") {
+        const lib = library && pickRng.chance(libraryShare) ? this.pickLibrary(library, startHeight, difficulty, scrollSpeed, tuning, pickRng, used) : null;
+        if (lib) {
+          const validation = validateChunk(lib.chunk, tuning, { scrollSpeed, marginPx: marginFor(difficulty) });
+          this.pieces.push({
+            kind: "chunk", startCol, chunk: lib.chunk, zone, index, scrollSpeed, difficulty, libraryId: lib.entry.id,
+            built: { chunk: lib.chunk, seed: 0, attempt: 0, validation, rejected: 0 },
+          });
+          return;
+        }
         const built = buildChunk(mix(zoneSeed, index), { width: CHUNK_WIDTH, difficulty, scrollSpeed, startHeight }, tuning);
         this.pieces.push({ kind: "chunk", startCol, chunk: built.chunk, zone, index, scrollSpeed, difficulty, built });
       } else {
@@ -114,6 +130,26 @@ export class Track implements TileQuery {
       }
     });
     void theme;
+  }
+
+  /** A library chunk that fits here (height + difficulty) and is still clearable at this speed. */
+  private pickLibrary(lib: ChunkLibrary, startHeight: number, difficulty: number, scrollSpeed: number, tuning: Tuning, rng: Rng, used: Set<string>): { entry: LibraryChunk; chunk: Chunk } | null {
+    const fits = lib.chunks.filter((c) => c.startHeight === startHeight && Math.abs(c.difficulty - difficulty) <= 0.3 && !used.has(c.id));
+    while (fits.length) {
+      const entry = fits.splice(rng.int(0, fits.length - 1), 1)[0];
+      const chunk = chunkFromLibrary(entry);
+      if (!chunk) continue;
+      if (!validateChunk(chunk, tuning, { scrollSpeed, marginPx: marginFor(difficulty) }).ok) continue;
+      used.add(entry.id);
+      return { entry, chunk };
+    }
+    return null;
+  }
+
+  /** Replace everything (map builder playtests). */
+  replace(pieces: Piece[]): void {
+    this.pieces = pieces;
+    this.cache = 0;
   }
 
   /** Forget pieces far behind the camera (keeps memory flat on long runs). */

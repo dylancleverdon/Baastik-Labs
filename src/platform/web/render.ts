@@ -4,6 +4,7 @@ import { ROWS, TILE, VIEW_H, VIEW_W } from "../../core/constants";
 import { Rng } from "../../core/rng";
 import type { Run } from "../../core/run";
 import { THEMES, type Theme } from "../../core/themes";
+import { ITEMS, itemDef, type ItemId } from "../../core/items";
 import { Tile } from "../../core/tiles";
 
 export interface Overlays {
@@ -79,9 +80,12 @@ export class Renderer {
     for (let i = 0; i < 90; i++) this.drops.push({ x: this.rainSeed.range(0, VIEW_W), y: this.rainSeed.range(0, VIEW_H), s: this.rainSeed.range(0.6, 1.4) });
   }
 
+  /** Horizontal space kept free on each side (for on-screen controls on touch devices). */
+  reserveX = 0;
+
   resize(): void {
     const dpr = window.devicePixelRatio || 1;
-    const s = Math.max(1, Math.min(window.innerWidth / VIEW_W, window.innerHeight / VIEW_H));
+    const s = Math.max(0.5, Math.min((window.innerWidth - this.reserveX * 2) / VIEW_W, window.innerHeight / VIEW_H));
     this.canvas.style.width = `${Math.floor(VIEW_W * s)}px`;
     this.canvas.style.height = `${Math.floor(VIEW_H * s)}px`;
     this.scale = s * dpr;
@@ -106,6 +110,7 @@ export class Renderer {
       this.drawTitle(app);
     } else {
       this.drawRun(app.run, overlays, dev);
+      if (app.screen === "items") this.drawItemPick(app);
       if (app.screen === "pause") this.drawMenu("PAUSED", PAUSE_ITEMS.map((i) => ({ resume: "RESUME", "restart-section": "RESTART SECTION", "restart-run": "RESTART SEED", quit: "QUIT TO TITLE" }[i])), app.menuIndex, app.run);
       if (app.screen === "gameover" || app.screen === "cleared") this.drawGameOver(app);
     }
@@ -563,6 +568,11 @@ export class Renderer {
     // Thin neon rim, then pure black body on top: maximum contrast.
     this.drawSilhouette(x - 1, b.y, b.facing, pl.runAnim, !b.onGround, b.vy, mixColor(run.theme.accent, "#ffffff", 0.3, 0.55), run.cls);
     this.drawSilhouette(x, b.y, b.facing, pl.runAnim, !b.onGround, b.vy, "#000", run.cls);
+    if (run.shield) {
+      ctx.strokeStyle = `rgba(255,255,255,${0.35 + 0.15 * Math.sin(t * 0.1)})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(x + 5, b.y + 6, 13, 0, Math.PI * 2); ctx.stroke();
+    }
     // Visor.
     ctx.fillStyle = run.theme.accent;
     ctx.fillRect(Math.round(x + 5) + (b.facing > 0 ? 0 : -4), Math.round(b.y) - 1, 4, 1.3);
@@ -739,7 +749,100 @@ export class Renderer {
     }
   }
 
+  private drawItemPick(app: App): void {
+    const run = app.run!;
+    const ctx = this.ctx;
+    ctx.fillStyle = "rgba(0,0,0,0.7)";
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    ctx.textAlign = "center";
+    ctx.font = "bold 18px monospace";
+    this.glitchText("CHOOSE AN UPGRADE", VIEW_W / 2, 62, run.theme.accent, run.theme.accent2, run.tick);
+    ctx.font = "8px monospace";
+    this.shadowText("IT LASTS THE WHOLE RUN. ◀ ▶ TO CHOOSE, JUMP TO TAKE", VIEW_W / 2, 78, "rgba(255,255,255,0.75)");
+    const n = run.offers.length, w = 128, gap = 14;
+    const x0 = (VIEW_W - (n * w + (n - 1) * gap)) / 2;
+    run.offers.forEach((id, i) => {
+      const def = itemDef(id);
+      const x = x0 + i * (w + gap), y = 96;
+      const sel = app.menuIndex === i;
+      ctx.fillStyle = sel ? "#ffffff" : "rgba(30,30,30,0.95)";
+      ctx.fillRect(x, y, w, 112);
+      ctx.strokeStyle = sel ? "#ffffff" : "rgba(255,255,255,0.35)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, w - 1, 111);
+      this.drawItemIcon(id, x + w / 2, y + 30, 14, sel ? "#000" : "#fff");
+      ctx.fillStyle = sel ? "#000" : "#fff";
+      ctx.font = "bold 9px monospace";
+      ctx.fillText(def.name, x + w / 2, y + 64);
+      ctx.font = "8px monospace";
+      this.wrap(def.desc, x + w / 2, y + 80, w - 14, 10, sel ? "#222" : "#bbb");
+      const owned = run.items.filter((o) => o === id).length;
+      if (owned) {
+        ctx.fillStyle = sel ? "#555" : "#888";
+        ctx.fillText(`OWNED ×${owned}`, x + w / 2, y + 106);
+      }
+    });
+  }
+
+  private wrap(text: string, x: number, y: number, maxW: number, lh: number, col: string): void {
+    const ctx = this.ctx;
+    ctx.fillStyle = col;
+    let line = "";
+    for (const word of text.split(" ")) {
+      const test = line ? `${line} ${word}` : word;
+      if (ctx.measureText(test).width > maxW && line) {
+        ctx.fillText(line, x, y);
+        y += lh;
+        line = word;
+      } else line = test;
+    }
+    if (line) ctx.fillText(line, x, y);
+  }
+
+  /** Simple glyphs for items. */
+  private drawItemIcon(id: ItemId, cx: number, cy: number, s: number, col: string): void {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.strokeStyle = col;
+    ctx.fillStyle = col;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    switch (id) {
+      case "spring":
+        for (let i = 0; i < 4; i++) { ctx.moveTo(-s * 0.6, s * 0.6 - i * s * 0.4); ctx.lineTo(s * 0.6, s * 0.4 - i * s * 0.4); }
+        ctx.stroke();
+        break;
+      case "thrusters":
+        ctx.moveTo(-s, -s * 0.4); ctx.lineTo(0, -s * 0.4); ctx.lineTo(s, 0); ctx.lineTo(0, s * 0.4); ctx.lineTo(-s, s * 0.4);
+        ctx.moveTo(-s, 0); ctx.lineTo(-s * 0.3, 0);
+        ctx.stroke();
+        break;
+      case "plate":
+        ctx.moveTo(0, -s); ctx.lineTo(s * 0.8, -s * 0.5); ctx.lineTo(s * 0.7, s * 0.4); ctx.lineTo(0, s); ctx.lineTo(-s * 0.7, s * 0.4); ctx.lineTo(-s * 0.8, -s * 0.5); ctx.closePath();
+        ctx.fill();
+        break;
+      case "aegis":
+        ctx.arc(0, 0, s * 0.85, 0, Math.PI * 2);
+        ctx.moveTo(s * 0.45, 0); ctx.arc(0, 0, s * 0.45, 0, Math.PI * 2);
+        ctx.stroke();
+        break;
+      case "edge":
+        ctx.moveTo(-s, s); ctx.lineTo(s, -s); ctx.moveTo(-s * 0.6, s * 0.2); ctx.lineTo(-s * 0.2, s * 0.6);
+        ctx.stroke();
+        break;
+      case "glide":
+        ctx.moveTo(-s, 0); ctx.quadraticCurveTo(0, -s, s, 0); ctx.lineTo(0, s * 0.5); ctx.closePath();
+        ctx.fill();
+        break;
+    }
+    ctx.restore();
+  }
+
   private drawHud(run: Run, t: number): void {
+    // Items you hold, under the health pips.
+    run.items.forEach((id, i) => this.drawItemIcon(id, 15 + i * 14, 30, 4.5, "#fff"));
+    void ITEMS;
     const ctx = this.ctx;
     for (let i = 0; i < run.player.maxHp; i++) {
       const x = 10 + i * 13, y = 10;
@@ -837,11 +940,12 @@ export class Renderer {
     const items = [
       `CLASS   ◀ ${app.cls === "blade" ? "BLADE " : "RANGER"} ▶`,
       `SEED    [${app.seedText ? app.seedText.padEnd(8, " ") : "RANDOM  "}]${app.menuIndex === 1 && Math.floor(t / 20) % 2 ? "_" : " "}`,
+      `START AT  ◀ SECTION ${Math.min(app.startZone, app.save.unlocked) + 1}${app.save.unlocked ? "" : " (BEAT A BOSS TO UNLOCK MORE)"} ▶`,
       "START RUN",
     ];
     ctx.font = "bold 11px monospace";
     items.forEach((s, i) => {
-      const y = 132 + i * 20;
+      const y = 124 + i * 18;
       const sel = app.menuIndex === i;
       if (sel) {
         ctx.fillStyle = "rgba(0,0,0,0.75)";
@@ -853,8 +957,10 @@ export class Renderer {
     });
     ctx.font = "8px monospace";
     const hint = app.menuIndex === 0 ? (app.cls === "blade" ? "SLASH UP / FORWARD / DOWN. DOWN-SLASH TO POGO. CUTS SOFT BULLETS." : "SHOOT ARROWS IN 8 DIRECTIONS. HIT WEAK POINTS FROM RANGE.")
-      : app.menuIndex === 1 ? "TYPE A SEED TO REPLAY A RUN. ◀ ▶ CLEARS. EMPTY = RANDOM." : "BOTH CLASSES CAN STOMP ENEMIES.";
-    this.shadowText(hint, VIEW_W / 2, 200, "rgba(255,255,255,0.85)");
+      : app.menuIndex === 1 ? "TYPE A SEED TO REPLAY A RUN. ◀ ▶ CLEARS. EMPTY = RANDOM."
+      : app.menuIndex === 2 ? "SAVE POINTS: EVERY BOSS YOU BEAT LETS YOU START FROM THE NEXT SECTION."
+      : `BOTH CLASSES CAN STOMP ENEMIES.${app.save.best ? `  BEST ${app.save.best}` : ""}`;
+    this.shadowText(hint, VIEW_W / 2, 208, "rgba(255,255,255,0.85)");
     this.shadowText("MOVE ARROWS/WASD · JUMP SPACE/Z · ATTACK X/J · DASH C/SHIFT · PAUSE ESC · DEV `", VIEW_W / 2, VIEW_H - 14, "rgba(255,255,255,0.75)");
   }
 

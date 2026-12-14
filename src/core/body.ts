@@ -21,7 +21,14 @@ export interface Body {
   jumpCuttable: boolean;
   dashTicks: number;
   dashCooldown: number;
-  canDash: boolean;
+  /** Dashes left before touching the ground again. */
+  dashesLeft: number;
+  airJumpsLeft: number;
+  /** Abilities (items can raise these; the validator always uses the base kit). */
+  maxDashes: number;
+  maxAirJumps: number;
+  /** Hold jump while falling to glide. */
+  glide: boolean;
   /** Ticks left of ignoring one-way platforms (after dropping through). */
   dropTicks: number;
 }
@@ -36,6 +43,7 @@ export interface Controls {
 
 export interface StepEvents {
   jumped: boolean;
+  airJumped: boolean;
   landed: boolean;
   dashed: boolean;
   hitWall: boolean;
@@ -47,7 +55,8 @@ export const PLAYER_H = 14;
 export function makeBody(x: number, y: number): Body {
   return {
     x, y, w: PLAYER_W, h: PLAYER_H, vx: 0, vy: 0, onGround: false, facing: 1,
-    coyote: 0, buffer: 0, jumpCuttable: false, dashTicks: 0, dashCooldown: 0, canDash: true, dropTicks: 0,
+    coyote: 0, buffer: 0, jumpCuttable: false, dashTicks: 0, dashCooldown: 0, dashesLeft: 1, airJumpsLeft: 0,
+    maxDashes: 1, maxAirJumps: 0, glide: false, dropTicks: 0,
   };
 }
 
@@ -151,19 +160,22 @@ export function bounce(b: Body, speed: number, cuttable: boolean): void {
   b.onGround = false;
   b.coyote = 0;
   b.jumpCuttable = cuttable;
-  b.canDash = true;
+  b.dashesLeft = b.maxDashes;
   b.dashTicks = 0;
 }
 
 export function stepBody(b: Body, c: Controls, t: Tuning, world: TileQuery): StepEvents {
-  const ev: StepEvents = { jumped: false, landed: false, dashed: false, hitWall: false };
+  const ev: StepEvents = { jumped: false, airJumped: false, landed: false, dashed: false, hitWall: false };
 
   if (c.moveX !== 0) b.facing = c.moveX;
   b.buffer = c.jumpPressed ? t.jumpBufferTicks : Math.max(0, b.buffer - 1);
   b.coyote = b.onGround ? t.coyoteTicks : Math.max(0, b.coyote - 1);
   if (b.dashCooldown > 0) b.dashCooldown--;
   if (b.dropTicks > 0) b.dropTicks--;
-  if (b.onGround) b.canDash = true;
+  if (b.onGround) {
+    b.dashesLeft = b.maxDashes;
+    b.airJumpsLeft = b.maxAirJumps;
+  }
 
   // Drop through a one-way platform: down + jump.
   if (c.jumpPressed && c.moveY > 0 && standingOnOneWay(b, world)) {
@@ -174,7 +186,7 @@ export function stepBody(b: Body, c: Controls, t: Tuning, world: TileQuery): Ste
   }
 
   // Dash: 8-way, refreshed on landing, stomping or pogoing.
-  if (c.dashPressed && b.canDash && b.dashCooldown <= 0) {
+  if (c.dashPressed && b.dashesLeft > 0 && b.dashCooldown <= 0) {
     let dx: number = c.moveX, dy: number = c.moveY;
     if (dx === 0 && dy === 0) dx = b.facing;
     if (b.onGround && dy > 0) dy = 0;
@@ -184,16 +196,18 @@ export function stepBody(b: Body, c: Controls, t: Tuning, world: TileQuery): Ste
     b.vy = (dy / len) * t.dashSpeed;
     b.dashTicks = t.dashTicks;
     b.dashCooldown = t.dashCooldownTicks;
-    b.canDash = false;
+    b.dashesLeft--;
     b.jumpCuttable = false;
     ev.dashed = true;
   }
 
   const canJump = b.buffer > 0 && b.coyote > 0;
+  // Air jumps (items) fire on the press itself, so an early press near the ground still buffers.
+  const airJump = !canJump && c.jumpPressed && b.coyote <= 0 && !b.onGround && b.airJumpsLeft > 0 && b.dropTicks <= 0;
 
   if (b.dashTicks > 0) {
     b.dashTicks--;
-    if (canJump) {
+    if (canJump || airJump) {
       // Dash-jump: cancel the dash into a jump and keep the horizontal momentum.
       b.dashTicks = 0;
     } else if (b.dashTicks === 0) {
@@ -222,6 +236,13 @@ export function stepBody(b: Body, c: Controls, t: Tuning, world: TileQuery): Ste
       b.buffer = 0;
       b.jumpCuttable = true;
       ev.jumped = true;
+    } else if (airJump) {
+      b.vy = -t.jumpVelocity * 0.9;
+      b.airJumpsLeft--;
+      b.buffer = 0;
+      b.jumpCuttable = true;
+      ev.jumped = true;
+      ev.airJumped = true;
     }
 
     // Jump cancel: releasing jump while rising cuts the jump short immediately.
@@ -234,11 +255,17 @@ export function stepBody(b: Body, c: Controls, t: Tuning, world: TileQuery): Ste
     let g = b.vy < 0 ? t.gravity : t.gravity * t.fallGravityMult;
     let maxFall = t.maxFall;
     if (c.jumpHeld && Math.abs(b.vy) < t.apexThreshold) g *= t.apexGravityMult;
+    if (b.glide && c.jumpHeld && b.vy > 0) {
+      g *= 0.5;
+      maxFall = t.maxFall * 0.3;
+    }
     if (c.moveY > 0 && !b.onGround) {
       g = t.fastFallGravity;
       maxFall = t.fastFallMax;
     }
     b.vy = Math.min(b.vy + g * DT, Math.max(maxFall, b.vy));
+    // Gliding eases you down to its slow fall speed rather than snapping.
+    if (b.glide && c.jumpHeld && b.vy > maxFall) b.vy = Math.max(maxFall, b.vy - 1600 * DT);
   }
 
   if (moveX(b, b.vx * DT, world)) {

@@ -1,26 +1,40 @@
 import type { Input } from "./input";
+import type { ChunkLibrary } from "./library";
 import { normalizeSeed, seedCodeFrom } from "./rng";
 import { Run, type Choice, type PlayerClass } from "./run";
 import { createTuning, type Tuning } from "./tuning";
 
 /**
- * Screen flow: title -> run -> pause / game over. Platform-agnostic: a platform feeds Input
- * each tick and draws whatever state this exposes.
+ * Screen flow: title -> run -> (item pick after each boss) -> pause / game over. Platform-agnostic:
+ * a platform feeds Input each tick and draws whatever state this exposes.
  */
-export type Screen = "title" | "run" | "pause" | "gameover" | "cleared";
+export type Screen = "title" | "run" | "pause" | "items" | "gameover" | "cleared";
 
-export const TITLE_ITEMS = ["class", "seed", "start"] as const;
+export const TITLE_ITEMS = ["class", "seed", "section", "start"] as const;
 export const PAUSE_ITEMS = ["resume", "restart-section", "restart-run", "quit"] as const;
 export const GAMEOVER_ITEMS = ["retry", "new", "title"] as const;
+
+/** What persists between runs (the platform stores it). */
+export interface SaveData {
+  /** Highest section you may start from (0 = only the first). Unlocked by beating bosses. */
+  unlocked: number;
+  best: number;
+}
 
 export class App {
   screen: Screen = "title";
   tuning: Tuning = createTuning();
   run: Run | null = null;
-  menuIndex = 2;
+  menuIndex: number = TITLE_ITEMS.indexOf("start");
   cls: PlayerClass = "blade";
   /** Seed being typed on the title screen; empty means "random". */
   seedText = "";
+  /** Section to start from (a save point). */
+  startZone = 0;
+  save: SaveData = { unlocked: 0, best: 0 };
+  /** Called whenever `save` changes. */
+  onSave: (s: SaveData) => void = () => {};
+  library?: ChunkLibrary;
   tick = 0;
   /** Sounds for the platform this tick. */
   events: string[] = [];
@@ -34,14 +48,15 @@ export class App {
       case "title": return this.updateTitle(input);
       case "run": return this.updateRun(input);
       case "pause": return this.updatePause(input);
+      case "items": return this.updateItems(input);
       case "gameover":
       case "cleared": return this.updateGameOver(input);
     }
   }
 
-  startRun(seed?: string, choices?: Choice[]): void {
+  startRun(seed?: string, choices?: Choice[], startZone = this.startZone): void {
     const s = normalizeSeed(seed ?? this.seedText) || seedCodeFrom(this.entropy());
-    this.run = new Run({ seed: s, cls: this.cls, choices }, this.tuning);
+    this.run = new Run({ seed: s, cls: this.cls, choices, startZone: Math.min(startZone, this.save.unlocked), library: this.library }, this.tuning);
     this.screen = "run";
     this.events.push("start");
   }
@@ -58,11 +73,17 @@ export class App {
       this.cls = this.cls === "blade" ? "ranger" : "blade";
       this.events.push("menu");
     }
+    if (item === "section") {
+      const n = this.save.unlocked + 1;
+      if (input.menuLeft) this.startZone = (this.startZone + n - 1) % n;
+      if (input.menuRight || input.confirm) this.startZone = (this.startZone + 1) % n;
+      if (input.menuLeft || input.menuRight || input.confirm) this.events.push("menu");
+    }
     if (item === "seed") {
       if (input.text) this.seedText = normalizeSeed(this.seedText + input.text);
       if (input.backspace) this.seedText = this.seedText.slice(0, -1);
       if (input.menuLeft || input.menuRight) this.seedText = "";
-      if (input.confirm) this.menuIndex = 2;
+      if (input.confirm) this.menuIndex = TITLE_ITEMS.indexOf("start");
       return;
     }
     if (item === "start" && (input.confirm || input.jumpPressed)) this.startRun();
@@ -78,9 +99,39 @@ export class App {
     }
     run.update(input);
     this.events.push(...run.events);
+    for (const e of run.events) {
+      if (e.startsWith("unlock:")) {
+        const z = parseInt(e.slice(7), 10);
+        if (z > this.save.unlocked) {
+          this.save = { ...this.save, unlocked: z };
+          this.onSave(this.save);
+        }
+      }
+    }
+    if (run.mode === "items") {
+      this.screen = "items";
+      this.menuIndex = 1;
+      return;
+    }
     if ((run.mode === "dead" || run.mode === "cleared") && run.messageTicks < 9999 - 70) {
       this.screen = run.mode === "dead" ? "gameover" : "cleared";
       this.menuIndex = 0;
+      if (run.score > this.save.best) {
+        this.save = { ...this.save, best: run.score };
+        this.onSave(this.save);
+      }
+    }
+  }
+
+  private updateItems(input: Input): void {
+    const run = this.run!;
+    const n = run.offers.length;
+    if (input.menuLeft || input.menuUp) { this.menuIndex = (this.menuIndex + n - 1) % n; this.events.push("menu"); }
+    if (input.menuRight || input.menuDown) { this.menuIndex = (this.menuIndex + 1) % n; this.events.push("menu"); }
+    if (input.confirm || input.jumpPressed) {
+      run.pickItem(this.menuIndex);
+      this.events.push(...run.events, "item");
+      this.screen = "run";
     }
   }
 
@@ -92,8 +143,8 @@ export class App {
     switch (PAUSE_ITEMS[this.menuIndex]) {
       case "resume": this.screen = "run"; break;
       case "restart-section": run.restartSection(run.currentPiece); this.screen = "run"; break;
-      case "restart-run": this.startRun(run.seed); break;
-      case "quit": this.screen = "title"; this.menuIndex = 2; break;
+      case "restart-run": this.startRun(run.seed, undefined, run.startZone); break;
+      case "quit": this.screen = "title"; this.menuIndex = TITLE_ITEMS.indexOf("start"); break;
     }
   }
 
@@ -102,9 +153,9 @@ export class App {
     if (!input.confirm) return;
     const run = this.run!;
     switch (GAMEOVER_ITEMS[this.menuIndex]) {
-      case "retry": this.startRun(run.seed); break;
+      case "retry": this.startRun(run.seed, undefined, run.startZone); break;
       case "new": this.startRun(""); break;
-      case "title": this.screen = "title"; this.menuIndex = 2; break;
+      case "title": this.screen = "title"; this.menuIndex = TITLE_ITEMS.indexOf("start"); break;
     }
   }
 }

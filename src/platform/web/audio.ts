@@ -95,6 +95,10 @@ const SFX: Record<string, { type: OscillatorType; f0: number; f1: number; dur: n
   start: { type: "square", f0: 400, f1: 1600, dur: 0.25, vol: 0.12 },
   door: { type: "triangle", f0: 300, f1: 900, dur: 0.4, vol: 0.15 },
   dead: { type: "sawtooth", f0: 300, f1: 30, dur: 0.9, vol: 0.2 },
+  airjump: { type: "square", f0: 450, f1: 900, dur: 0.09, vol: 0.12 },
+  shield: { type: "triangle", f0: 1400, f1: 500, dur: 0.25, vol: 0.18 },
+  shieldup: { type: "sine", f0: 700, f1: 1400, dur: 0.15, vol: 0.08 },
+  item: { type: "triangle", f0: 500, f1: 1500, dur: 0.35, vol: 0.15 },
   rategood: { type: "sine", f0: 600, f1: 1200, dur: 0.12, vol: 0.12 },
   ratebad: { type: "sine", f0: 600, f1: 200, dur: 0.12, vol: 0.12 },
 };

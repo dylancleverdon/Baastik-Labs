@@ -1,10 +1,14 @@
 import { BossFight, type Bullet, type WeakPoint } from "./boss";
+import { countItem, ITEMS, rollOffers, type ItemId } from "./items";
+import { encodeB64, type ChunkLibrary } from "./library";
 import { bounce, makeBody, overlapsSolid, stepBody, touchesSpikes, type Body } from "./body";
 import { DT, ROWS, TILE, VIEW_H, VIEW_W } from "./constants";
 import type { Input } from "./input";
 import { hashString, mix, Rng } from "./rng";
 import { THEMES, type Theme } from "./themes";
-import { chunkHash, Tile, type EnemyKind } from "./tiles";
+import { chunkHash, makeChunk, setGround, Tile, type Chunk, type EnemyKind } from "./tiles";
+import { validateChunk } from "./validator";
+import { marginFor } from "./generator";
 import { ARENA_FLOOR, Track, type Piece, type ZoneMods } from "./track";
 import type { Tuning } from "./tuning";
 
@@ -52,7 +56,7 @@ export interface Afterimage { x: number; y: number; facing: 1 | -1; life: number
 
 export interface Door { x: number; themeIndex: number; risky: boolean; }
 
-export type RunMode = "run" | "arena" | "choice" | "dead" | "cleared";
+export type RunMode = "run" | "arena" | "choice" | "items" | "dead" | "cleared";
 
 /** A path decision: which door was taken after each boss. Seed + choices reproduce a run. */
 export interface Choice { themeIndex: number; risky: boolean; }
@@ -62,6 +66,11 @@ export interface RunConfig {
   cls: PlayerClass;
   /** Doors already chosen (for replaying a later part of a seed). */
   choices?: Choice[];
+  /** Start at a later section (an unlocked save point). */
+  startZone?: number;
+  /** Curated chunks to mix in, and the share of chunk slots that try the library first. */
+  library?: ChunkLibrary;
+  libraryShare?: number;
 }
 
 export interface DevFlags {
@@ -89,18 +98,7 @@ export interface RatingEvent {
   enemies: { kind: EnemyKind; col: number; row: number }[];
 }
 
-const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-/** Portable base64 (no browser or Node APIs in core). */
-export function b64(bytes: Uint8Array): string {
-  let out = "";
-  for (let i = 0; i < bytes.length; i += 3) {
-    const n = (bytes[i] << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
-    out += B64[(n >> 18) & 63] + B64[(n >> 12) & 63];
-    out += i + 1 < bytes.length ? B64[(n >> 6) & 63] : "=";
-    out += i + 2 < bytes.length ? B64[n & 63] : "=";
-  }
-  return out;
-}
+const b64 = encodeB64;
 
 function rectsOverlap(ax: number, ay: number, aw: number, ah: number, bx: number, by: number, bw: number, bh: number): boolean {
   return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
@@ -157,7 +155,18 @@ export class Run {
    * How many zones a run has. Beating the last zone's boss clears the run (this is where item
    * picks will go); before that, doors lead on to the next zone.
    */
-  zoneLimit = 1;
+  zoneLimit = Infinity;
+  /** Items taken this run, and the three on offer after a boss. */
+  items: ItemId[] = [];
+  offers: ItemId[] = [];
+  /** Aegis chip charge (blocks one hit, recharges each chunk). */
+  shield = false;
+  private shieldPiece: Piece | null = null;
+  /** Highest section whose start has been unlocked as a save point by this run. */
+  unlocked = 0;
+  readonly startZone: number;
+  private library?: ChunkLibrary;
+  private libraryShare: number;
   /** Counts section restarts, so tools can tell when an attempt starts over. */
   restarts = 0;
 
@@ -172,7 +181,14 @@ export class Run {
     this.tuning = tuning;
     this.replayChoices = [...(cfg.choices ?? [])];
     this.fx = new Rng(mix(this.seedNum, 99));
-    this.track.buildZone(this.seedNum, 0, this.theme, 0, this.mods, tuning);
+    this.library = cfg.library;
+    this.libraryShare = cfg.libraryShare ?? 0.5;
+    this.startZone = Math.max(0, cfg.startZone ?? 0);
+    this.zone = this.startZone;
+    this.themeIndex = this.zone % THEMES.length;
+    this.theme = THEMES[this.themeIndex];
+    this.mods = { difficulty: 0, speed: 0, scoreMult: 1 + this.zone * 0.25 };
+    this.track.buildZone(this.seedNum, this.zone, this.theme, this.themeIndex, this.mods, tuning, this.library, this.libraryShare);
     this.zoneEndX = this.track.endCol * TILE;
     const h = this.track.pieces[0].chunk.startHeight;
     this.player = this.makePlayer(40, (ROWS - h) * TILE - 14);
@@ -223,7 +239,7 @@ export class Run {
     if (this.shake > 0) this.shake--;
     if (input.rateGood || input.rateBad) this.rate(input.rateGood);
 
-    if (this.mode === "dead" || this.mode === "cleared") {
+    if (this.mode === "dead" || this.mode === "cleared" || this.mode === "items") {
       this.updateFx();
       return;
     }
@@ -299,12 +315,22 @@ export class Run {
     const { moveX, moveY } = this.controls(input);
     const jumpPressed = input.jumpPressed;
     const ev = stepBody(b, { moveX, moveY, jumpHeld: input.jump, jumpPressed, dashPressed: input.dashPressed }, t, this.track);
-    if (ev.jumped) this.events.push("jump");
+    if (ev.jumped) this.events.push(ev.airJumped ? "airjump" : "jump");
+    if (ev.airJumped) this.dust(b.x + b.w / 2, b.y + b.h, 5);
     if (ev.dashed) {
       this.events.push("dash");
       this.shake = Math.max(this.shake, 2);
     }
     if (ev.landed) this.dust(b.x + b.w / 2, b.y + b.h, 4);
+    // Aegis recharges each time you reach a new chunk.
+    const here = this.currentPiece;
+    if (here && here !== this.shieldPiece) {
+      this.shieldPiece = here;
+      if (!this.shield && this.items.includes("aegis")) {
+        this.shield = true;
+        this.events.push("shieldup");
+      }
+    }
     if (b.dashTicks > 0 && this.tick % 2 === 0) this.afterimages.push({ x: b.x, y: b.y, facing: b.facing, life: 18 });
     if (b.onGround && Math.abs(b.vx) > 10) pl.runAnim += Math.abs(b.vx) * DT * 0.12;
     if (pl.invuln > 0) pl.invuln--;
@@ -363,7 +389,7 @@ export class Run {
 
   /** The slash hitbox in world space. */
   slashBox(): { x: number; y: number; w: number; h: number } {
-    const pl = this.player, b = pl.body, r = this.tuning.slashReach;
+    const pl = this.player, b = pl.body, r = this.tuning.slashReach * (this.items.includes("edge") ? 1.4 : 1);
     if (pl.slashDy < 0) return { x: b.x - 7, y: b.y - r, w: b.w + 14, h: r + 2 };
     if (pl.slashDy > 0) return { x: b.x - 7, y: b.y + b.h - 2, w: b.w + 14, h: r };
     return pl.slashDx > 0 ? { x: b.x + b.w - 2, y: b.y - 6, w: r, h: b.h + 10 } : { x: b.x - r + 2, y: b.y - 6, w: r, h: b.h + 10 };
@@ -431,6 +457,14 @@ export class Run {
   hurt(respawn: boolean, why: string): void {
     const pl = this.player;
     const invulnerable = pl.invuln > 0 || pl.body.dashTicks > 0 || this.dev.god;
+    if (!respawn && !invulnerable && this.shield) {
+      // Aegis chip eats the hit.
+      this.shield = false;
+      pl.invuln = this.tuning.hurtInvulnTicks;
+      this.events.push("shield");
+      this.burst(pl.body.x + 5, pl.body.y + 7, 14, "white");
+      return;
+    }
     if (!(invulnerable && !respawn)) {
       if (!this.dev.god) pl.hp--;
       pl.invuln = this.tuning.hurtInvulnTicks;
@@ -532,7 +566,7 @@ export class Run {
       for (const e of this.enemies) {
         if (e.alive && a.life > 0 && a.x > e.x && a.x < e.x + e.w && a.y > e.y && a.y < e.y + e.h) {
           this.killEnemy(e);
-          a.life = 0;
+          if (!this.items.includes("edge")) a.life = 0; // Mono Edge arrows pierce
         }
       }
       if (this.boss && a.life > 0) {
@@ -586,12 +620,21 @@ export class Run {
       if (mini) {
         this.mode = "run";
         this.showMessage("CLEAR", 60);
-      } else if (this.zone + 1 >= this.zoneLimit) {
-        this.mode = "cleared";
-        this.events.push("cleared");
-        this.showMessage("SECTION CLEAR", 9999);
       } else {
-        this.openDoors();
+        // Beating a section's boss unlocks starting at the next section (a save point).
+        this.unlocked = Math.max(this.unlocked, this.zone + 1);
+        this.events.push(`unlock:${this.zone + 1}`);
+        if (this.zone + 1 >= this.zoneLimit) {
+          this.mode = "cleared";
+          this.events.push("cleared");
+          this.showMessage("SECTION CLEAR", 9999);
+        } else if (this.useDoors) {
+          this.openDoors();
+        } else {
+          this.offers = rollOffers(mix(this.seedNum, this.zone, 555), this.items);
+          this.mode = this.offers.length ? "items" : "run";
+          if (!this.offers.length) this.advanceZone();
+        }
       }
     }
   }
@@ -615,6 +658,43 @@ export class Run {
     if (next) this.takeDoor(next);
   }
 
+  /** Take one of the offered items, then carry on into the next section. */
+  pickItem(index: number): void {
+    if (this.mode !== "items") return;
+    const id = this.offers[Math.max(0, Math.min(this.offers.length - 1, index))];
+    this.offers = [];
+    if (id) this.addItem(id);
+    this.advanceZone();
+  }
+
+  addItem(id: ItemId): void {
+    this.items.push(id);
+    if (id === "plate") {
+      this.player.maxHp++;
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + 1);
+    }
+    if (id === "aegis") this.shield = true;
+    this.applyAbilities();
+    this.events.push("item");
+    this.showMessage(ITEMS.find((d) => d.id === id)!.name, 120);
+  }
+
+  private applyAbilities(): void {
+    const b = this.player.body;
+    b.maxAirJumps = countItem(this.items, "spring");
+    b.maxDashes = 1 + countItem(this.items, "thrusters");
+    b.glide = countItem(this.items, "glide") > 0;
+  }
+
+  /** Doors are the older branching design; off by default (items + linear sections instead). */
+  useDoors = false;
+
+  private advanceZone(): void {
+    const next = (this.themeIndex + 1) % THEMES.length;
+    this.takeDoor({ themeIndex: next, risky: false }, false);
+    this.mode = "run";
+  }
+
   private updateDoors(input: Input): void {
     const b = this.player.body;
     for (const d of this.doors) {
@@ -625,21 +705,23 @@ export class Run {
     }
   }
 
-  private takeDoor(choice: Choice): void {
-    this.choices.push(choice);
+  private takeDoor(choice: Choice, recordChoice = true): void {
+    if (recordChoice) this.choices.push(choice);
     this.doors = [];
     this.zone++;
     this.themeIndex = choice.themeIndex;
     this.theme = THEMES[choice.themeIndex];
     if (choice.risky) {
       this.mods = { difficulty: this.mods.difficulty + 0.12, speed: this.mods.speed + 10, scoreMult: this.mods.scoreMult + 0.5 };
-    } else {
+    } else if (recordChoice) {
       this.mods = { ...this.mods, difficulty: Math.max(-0.1, this.mods.difficulty - 0.05) };
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + 1);
+    } else {
+      this.mods = { ...this.mods, scoreMult: this.mods.scoreMult + 0.25 };
     }
     const before = this.track.pieces.length;
     this.zoneStartX = this.track.endCol * TILE;
-    this.track.buildZone(this.seedNum, this.zone, this.theme, this.themeIndex, this.mods, this.tuning);
+    this.track.buildZone(this.seedNum, this.zone, this.theme, this.themeIndex, this.mods, this.tuning, this.library, this.libraryShare);
     this.queueEnemies(this.track.pieces.slice(before));
     this.zoneEndX = this.track.endCol * TILE;
     this.mode = "run";
@@ -649,6 +731,24 @@ export class Run {
   }
 
   // ---------------------------------------------------------------- practice tools
+
+  /** Map builder playtest: just this chunk (then a flat run-out), looping, at a given speed. */
+  static practice(chunk: Chunk, scrollSpeed: number, difficulty: number, cls: PlayerClass, tuning: Tuning): Run {
+    const run = new Run({ seed: "EDITOR", cls }, tuning);
+    const validation = validateChunk(chunk, tuning, { scrollSpeed, marginPx: marginFor(difficulty) });
+    const piece: Piece = {
+      kind: "chunk", startCol: 0, chunk, zone: 0, index: 0, scrollSpeed, difficulty,
+      built: { chunk, seed: 0, attempt: 0, validation, rejected: 0 },
+    };
+    const out = makeChunk(40, chunk.endHeight);
+    for (let c = 0; c < 40; c++) setGround(out, c, chunk.endHeight);
+    run.track.replace([piece, { kind: "chunk", startCol: chunk.width, chunk: out, zone: 0, index: 1, scrollSpeed, difficulty }]);
+    run.zoneEndX = (chunk.width + 40) * TILE;
+    run.dev.loopSection = true;
+    run.restartSection(piece);
+    run.showMessage(validation.ok ? "PLAYTEST" : "PLAYTEST · VALIDATOR SAYS NO ROUTE", 120);
+    return run;
+  }
 
   /** Restart from the start of the section the player is in (or the remembered one). */
   restartSection(piece?: Piece): void {
@@ -670,8 +770,12 @@ export class Run {
     this.camX = pc.startCol * TILE;
     this.scrollSpeed = pc.scrollSpeed;
     const pl = this.makePlayer(this.camX + 26, (ROWS - pc.chunk.startHeight) * TILE - 14);
-    pl.hp = this.player.maxHp;
+    pl.maxHp = this.player.maxHp;
+    pl.hp = pl.maxHp;
     this.player = pl;
+    this.offers = [];
+    this.applyAbilities();
+    this.shield = this.items.includes("aegis");
   }
 
   /** Jump forward to a later section of this seed (builds zones along the default doors). */
@@ -684,7 +788,9 @@ export class Run {
         this.camX = arena.lockX!;
         this.bossPiece = arena;
         this.clearedArenas.add(arena);
-        this.openDoors();
+        if (this.useDoors) this.openDoors();
+        else this.advanceZone();
+        continue;
       }
       if (this.mode === "choice") {
         const d = this.replayChoices.shift() ?? { themeIndex: this.doors[0].themeIndex, risky: this.doors[0].risky };

@@ -1,6 +1,6 @@
 import { emptyInput, type Input } from "../../core/input";
 
-type Action = "left" | "right" | "up" | "down" | "jump" | "attack" | "dash";
+export type Action = "left" | "right" | "up" | "down" | "jump" | "attack" | "dash";
 
 const KEYS: Record<string, Action> = {
   ArrowLeft: "left", KeyA: "left",
@@ -54,6 +54,26 @@ export class WebInput {
       if (a) this.held.delete(a);
     });
     target.addEventListener("blur", () => this.held.clear());
+  }
+
+  /** On-screen (touch) buttons feed the same held/pressed state as keys. */
+  virtualDown(a: Action): void {
+    if (!this.held.has(a)) this.pressed.add(a);
+    this.held.add(a);
+    if (a === "up") this.menu.up = true;
+    if (a === "down") this.menu.down = true;
+    if (a === "left") this.menu.left = true;
+    if (a === "right") this.menu.right = true;
+    if (a === "jump") this.menu.confirm = true;
+  }
+
+  virtualUp(a: Action): void {
+    this.held.delete(a);
+  }
+
+  virtualPause(): void {
+    this.menu.pause = true;
+    this.menu.back = true;
   }
 
   poll(): Input {

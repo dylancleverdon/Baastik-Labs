@@ -8,6 +8,7 @@ import { Run } from "../src/core/run";
 import { chunkHash, chunkTile, makeChunk, setGround, Tile } from "../src/core/tiles";
 import { createTuning } from "../src/core/tuning";
 import { ZONE_LAYOUT } from "../src/core/track";
+import { chunkFromLibrary, chunkToLibrary } from "../src/core/library";
 
 const BOSS_INDEX = ZONE_LAYOUT.indexOf("boss");
 import { validateChunk } from "../src/core/validator";
@@ -76,6 +77,55 @@ function flatChunk(width: number, heightAt: (c: number) => number) {
   return c;
 }
 
+describe("items", () => {
+  it("spring heels give an extra mid-air jump", () => {
+    const b = standing();
+    stepBody(b, ctl({ jumpHeld: true, jumpPressed: true }), tuning, flatWorld);
+    for (let i = 0; i < 20; i++) stepBody(b, ctl({ jumpHeld: false }), tuning, flatWorld);
+    expect(stepBody(b, ctl({ jumpHeld: true, jumpPressed: true }), tuning, flatWorld).airJumped).toBe(false);
+    b.maxAirJumps = 1;
+    b.airJumpsLeft = 1;
+    const ev = stepBody(b, ctl({ jumpHeld: true, jumpPressed: true }), tuning, flatWorld);
+    expect(ev.airJumped).toBe(true);
+    expect(b.vy).toBeLessThan(0);
+  });
+  it("glide coat slows your fall while jump is held", () => {
+    const fall = (glide: boolean) => {
+      const b = makeBody(100, 20);
+      b.glide = glide;
+      const sky = { tileAt: () => Tile.Empty };
+      for (let i = 0; i < 40; i++) stepBody(b, ctl({ jumpHeld: true }), tuning, sky);
+      return b.vy;
+    };
+    expect(fall(true)).toBeLessThan(fall(false) * 0.5);
+  });
+  it("aegis blocks one hit", () => {
+    const run = new Run({ seed: "AEGIS", cls: "blade" }, tuning);
+    run.addItem("aegis");
+    run.hurt(false, "test");
+    expect(run.player.hp).toBe(3);
+    run.player.invuln = 0;
+    run.hurt(false, "test");
+    expect(run.player.hp).toBe(2);
+  });
+  it("armor plate raises max health", () => {
+    const run = new Run({ seed: "PLATE", cls: "blade" }, tuning);
+    run.addItem("plate");
+    expect(run.player.maxHp).toBe(4);
+  });
+});
+
+describe("chunk library", () => {
+  it("round-trips chunks and zones use library chunks that still validate", () => {
+    const flat = flatChunk(56, (i) => (i > 20 && i < 23 ? 0 : 3));
+    const entry = chunkToLibrary(flat, "test-1", "editor", 0.1);
+    const back = chunkFromLibrary(entry)!;
+    expect(chunkHash(back)).toBe(chunkHash(flat));
+    const run = new Run({ seed: "LIB", cls: "blade", library: { version: 1, chunks: [entry] }, libraryShare: 1 }, tuning);
+    expect(run.track.pieces.some((p) => p.libraryId === "test-1")).toBe(true);
+  });
+});
+
 describe("validator", () => {
   it("passes flat ground and rejects impossible gaps and walls", () => {
     expect(validateChunk(flatChunk(40, () => 3), tuning).ok).toBe(true);
@@ -140,18 +190,42 @@ describe("run", () => {
     play(run, 200);
   }
 
-  it("runs dawn into the boss; beating it clears the run", () => {
+  it("runs dawn into the boss; beating it offers 3 items and unlocks the next section", () => {
     for (const cls of ["blade", "ranger"] as const) {
       const run = new Run({ seed: "BOSSTEST", cls }, tuning);
       expect(run.theme.id).toBe("dawn");
       beatBoss(run);
-      expect(run.mode).toBe("cleared");
+      expect(run.mode).toBe("items");
+      expect(run.offers.length).toBe(3);
+      expect(new Set(run.offers).size).toBe(3);
+      expect(run.unlocked).toBe(1);
+      const picked = run.offers[1];
+      run.pickItem(1);
+      expect(run.items).toEqual([picked]);
+      expect(run.mode).toBe("run");
+      expect(run.zone).toBe(1);
+      expect(run.theme.id).not.toBe("dawn");
+      play(run, 600, bot);
     }
+  });
+
+  it("a limited run ends with Section Clear", () => {
+    const run = new Run({ seed: "BOSSTEST", cls: "blade" }, tuning);
+    run.zoneLimit = 1;
+    beatBoss(run);
+    expect(run.mode).toBe("cleared");
+  });
+
+  it("can start from an unlocked section", () => {
+    const run = new Run({ seed: "SAVEPT", cls: "blade", startZone: 1 }, tuning);
+    expect(run.zone).toBe(1);
+    expect(run.track.pieces[0].zone).toBe(1);
+    expect(run.theme.id).toBe("rooftops");
   });
 
   it("with more zones enabled, a door leads into the next zone", () => {
     const run = new Run({ seed: "BOSSTEST", cls: "blade" }, tuning);
-    run.zoneLimit = 2;
+    run.useDoors = true;
     beatBoss(run);
     expect(run.mode).toBe("choice");
     const door = run.doors[0];
@@ -165,7 +239,7 @@ describe("run", () => {
 
   it("replaying a seed with a recorded route reaches the same zone", () => {
     const a = new Run({ seed: "ROUTE", cls: "blade", choices: [{ themeIndex: 3, risky: true }] }, tuning);
-    a.zoneLimit = 2;
+    a.useDoors = true;
     a.skipToSection(1, 0);
     expect(a.theme.id).toBe("datacore");
     expect(a.zone).toBe(1);

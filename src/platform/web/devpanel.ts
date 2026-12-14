@@ -80,6 +80,11 @@ export class DevPanel {
 
   private hotkey(e: KeyboardEvent): void {
     if ((e.target as HTMLElement)?.tagName === "INPUT" && (e.target as HTMLInputElement).type === "text") return;
+    if (e.code === "F2") {
+      this.openEditor();
+      e.preventDefault();
+      return;
+    }
     if (e.code === "Backquote" || e.code === "F1") {
       this.toggle();
       e.preventDefault();
@@ -192,6 +197,7 @@ export class DevPanel {
     };
 
     h("h3", "CONCRETE · BETA TOOLS");
+    button("Open map builder  (F2)", () => this.openEditor(), h("div"));
     this.status = h("div") as HTMLSpanElement;
     this.status.className = "status";
 
@@ -293,6 +299,9 @@ export class DevPanel {
     h("div", "Tuning changes apply to newly built zones' validation too, so restart the run after big changes.").className = "hint";
     this.refresh();
   }
+
+  /** Set by main: opens the map builder. */
+  openEditor: () => void = () => {};
 
   devFlags = { god: false, loopSection: false, scrollOverride: 0 };
   private applyFlags(): void {

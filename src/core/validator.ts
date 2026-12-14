@@ -137,6 +137,6 @@ export function validateChunk(chunk: Chunk, tuning: Tuning, opts: Partial<Valida
   }
   return {
     ok: false, nodes, ticks: 0, route: [],
-    reason: nodes >= o.maxNodes ? `search budget exhausted (furthest x=${deepest.toFixed(0)})` : `no route past x=${deepest.toFixed(0)}`,
+    reason: `no route found past x=${deepest.toFixed(0)} (column ${Math.floor(deepest / TILE)})${nodes >= o.maxNodes ? ", search budget used up" : ""}`,
   };
 }

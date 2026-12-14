@@ -6,22 +6,35 @@
 <title>Concrete</title>
 <meta name="claude:search" content="Concrete is a greyscale auto-scrolling roguelike platformer: a black silhouette runner jumps, dashes and slashes across skyscraper rooftops at dawn as the sun rises. The run ends in a screen-filling boss that fires bullet-hell patterns while you hit its red weak points. Includes typed seeds and a beta tools panel for slow motion, section practice and tuning.">
 <style>
-  html, body { margin: 0; height: 100%; background: #07020d; overflow: hidden; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   body { display: flex; align-items: center; justify-content: center; }
   canvas { display: block; image-rendering: pixelated; }
   #dev { position: fixed; top: 0; right: 0; width: 330px; max-height: 100%; overflow-y: auto; box-sizing: border-box;
     background: rgba(8, 4, 16, 0.94); color: #d8f7ff; font: 12px ui-monospace, Menlo, monospace; padding: 10px 12px;
-    border-left: 1px solid #22f0ff55; }
-  #dev h3 { margin: 0 0 4px; color: #22f0ff; font-size: 13px; letter-spacing: 1px; }
-  #dev h4 { margin: 12px 0 4px; color: #ff4fd8; font-size: 12px; }
-  #dev button { background: #1a0d2a; color: #d8f7ff; border: 1px solid #22f0ff66; border-radius: 3px; font: inherit; padding: 2px 6px; margin: 2px 2px 2px 0; cursor: pointer; }
+    border-left: 1px solid #ffffff44; }
+  #dev h3 { margin: 0 0 4px; color: #ffffff; font-size: 13px; letter-spacing: 1px; }
+  #dev h4 { margin: 12px 0 4px; color: #bbbbbb; font-size: 12px; }
+  #dev button { background: #1a0d2a; color: #d8f7ff; border: 1px solid #ffffff55; border-radius: 3px; font: inherit; padding: 2px 6px; margin: 2px 2px 2px 0; cursor: pointer; }
   #dev button:hover { background: #2a1645; }
   #dev input, #dev select { background: #12081f; color: #fff; border: 1px solid #ffffff33; font: inherit; margin: 2px 2px 2px 0; }
   #dev label { display: block; margin: 2px 0; cursor: pointer; }
   #dev .hint { color: #8a95a8; font-size: 11px; margin: 2px 0; }
-  #dev .status { color: #9effa0; margin-bottom: 4px; }
+  #dev .status { color: #ffffff; margin-bottom: 4px; }
   #dev .tuning div { display: flex; justify-content: space-between; align-items: center; }
   #dev .tuning input { width: 80px; }
+  #editor { position: fixed; inset: 0; z-index: 20; background: #101010; color: #e8e8e8; font: 12px ui-monospace, Menlo, monospace; display: flex; }
+  #editor .side { width: 300px; flex: none; overflow-y: auto; padding: 10px 12px; border-right: 1px solid #ffffff33; box-sizing: border-box; }
+  #editor .main { flex: 1; display: flex; align-items: center; justify-content: center; overflow: auto; padding: 10px; }
+  #editor h3 { margin: 0 0 4px; font-size: 13px; letter-spacing: 1px; }
+  #editor h4 { margin: 12px 0 4px; color: #bbb; font-size: 12px; }
+  #editor button { display: inline-block; background: #222; color: #eee; border: 1px solid #ffffff44; border-radius: 3px; font: inherit; padding: 3px 7px; margin: 2px 2px 2px 0; cursor: pointer; }
+  #editor .side > button { display: block; width: 100%; text-align: left; }
+  #editor button.sel { background: #eee; color: #000; }
+  #editor input, #editor select { background: #1b1b1b; color: #fff; border: 1px solid #ffffff44; font: inherit; margin: 2px 0; box-sizing: border-box; }
+  #editor .hint { color: #888; font-size: 11px; }
+  #editor .status { margin: 6px 0; color: #fff; min-height: 2.4em; }
+  #editor .item { display: flex; align-items: center; gap: 4px; justify-content: space-between; margin: 2px 0; }
+  #editor canvas { cursor: crosshair; touch-action: none; box-shadow: 0 0 0 1px #ffffff33; }
 </style>
 </head>
 <body>

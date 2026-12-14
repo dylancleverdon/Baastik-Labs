@@ -1,20 +1,49 @@
-import { App } from "../../core/app";
+import builtinLibrary from "../../../chunks/library.json";
+import { App, type SaveData } from "../../core/app";
 import { DT } from "../../core/constants";
+import type { ChunkLibrary } from "../../core/library";
 import type { Run } from "../../core/run";
 import { WebAudio } from "./audio";
 import { DevPanel } from "./devpanel";
+import { Editor } from "./editor";
 import { WebInput } from "./input";
 import { Renderer } from "./render";
+import { installTouchControls, isTouchDevice } from "./touch";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = new App();
 app.entropy = () => (crypto.getRandomValues(new Uint32Array(1))[0] ^ Date.now()) >>> 0;
+
+// Save points and best score persist on this device.
+const SAVE_KEY = "concrete.save";
+try {
+  const s = JSON.parse(localStorage.getItem(SAVE_KEY) ?? "null") as SaveData | null;
+  if (s && typeof s.unlocked === "number") app.save = { unlocked: s.unlocked, best: s.best ?? 0 };
+} catch { /* fresh save */ }
+app.onSave = (s) => {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch { /* not persisted */ }
+};
+
 const renderer = new Renderer(canvas);
 const input = new WebInput(window);
 const audio = new WebAudio();
 void audio.loadManifest();
 const dev = new DevPanel(app, (typing) => (input.suspended = typing));
-(window as unknown as { concrete: unknown }).concrete = { app, dev };
+
+// Chunk library: the shipped one plus (optionally) chunks you built in the map builder.
+const shipped = builtinLibrary as ChunkLibrary;
+const editor = new Editor(app, () => dev.ratings, () => refreshLibrary(), (typing) => (input.suspended = typing));
+function refreshLibrary(): void {
+  app.library = { version: 1, chunks: [...shipped.chunks, ...(editor.useMine ? editor.library().chunks : [])] };
+}
+refreshLibrary();
+dev.openEditor = () => editor.show();
+
+if (isTouchDevice()) {
+  installTouchControls(input);
+  renderer.reserveX = 150; // controls live in their own columns beside the game, never over it
+}
+(window as unknown as { concrete: unknown }).concrete = { app, dev, editor };
 
 renderer.resize();
 window.addEventListener("resize", () => renderer.resize());
@@ -49,9 +78,11 @@ function frame(now: number): void {
   last = now;
   fps = fps * 0.95 + (1 / Math.max(dt, 0.001)) * 0.05;
   const scale = app.screen === "run" ? dev.timeScale : 1;
-  if (dev.paused && app.screen === "run") {
+  if (editor.open) {
+    acc = 0;
+    input.poll();
+  } else if (dev.paused && app.screen === "run") {
     while (dev.stepRequests > 0) { dev.stepRequests--; tick(); }
-    // Still let pause/menu input through while the sim is frozen.
     acc = 0;
   } else {
     acc += dt * scale;

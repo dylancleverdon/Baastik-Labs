@@ -1,0 +1,262 @@
+import { DT, ROWS, TILE } from "./constants";
+import { Tile, type TileQuery } from "./tiles";
+import type { Tuning } from "./tuning";
+
+/**
+ * The player's movement body. This one function is the whole movement model, and the level
+ * validator runs exactly this code, so anything it says is reachable really is.
+ */
+export interface Body {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  vx: number;
+  vy: number;
+  onGround: boolean;
+  facing: 1 | -1;
+  coyote: number;
+  buffer: number;
+  /** Rising from a jump that can still be cut short by releasing the button. */
+  jumpCuttable: boolean;
+  dashTicks: number;
+  dashCooldown: number;
+  canDash: boolean;
+  /** Ticks left of ignoring one-way platforms (after dropping through). */
+  dropTicks: number;
+}
+
+export interface Controls {
+  moveX: -1 | 0 | 1;
+  moveY: -1 | 0 | 1;
+  jumpHeld: boolean;
+  jumpPressed: boolean;
+  dashPressed: boolean;
+}
+
+export interface StepEvents {
+  jumped: boolean;
+  landed: boolean;
+  dashed: boolean;
+  hitWall: boolean;
+}
+
+export const PLAYER_W = 10;
+export const PLAYER_H = 14;
+
+export function makeBody(x: number, y: number): Body {
+  return {
+    x, y, w: PLAYER_W, h: PLAYER_H, vx: 0, vy: 0, onGround: false, facing: 1,
+    coyote: 0, buffer: 0, jumpCuttable: false, dashTicks: 0, dashCooldown: 0, canDash: true, dropTicks: 0,
+  };
+}
+
+export function cloneBody(b: Body): Body {
+  return { ...b };
+}
+
+function approach(v: number, target: number, step: number): number {
+  return v < target ? Math.min(v + step, target) : Math.max(v - step, target);
+}
+
+function blocksSide(t: Tile): boolean {
+  return t === Tile.Solid;
+}
+
+export function overlapsSolid(b: Body, world: TileQuery): boolean {
+  const c0 = Math.floor(b.x / TILE), c1 = Math.floor((b.x + b.w - 0.001) / TILE);
+  const r0 = Math.floor(b.y / TILE), r1 = Math.floor((b.y + b.h - 0.001) / TILE);
+  for (let c = c0; c <= c1; c++) for (let r = r0; r <= r1; r++) if (blocksSide(world.tileAt(c, r))) return true;
+  return false;
+}
+
+/** True if the body's hurtbox (slightly shrunk, to be fair) touches spikes. */
+export function touchesSpikes(b: Body, world: TileQuery): boolean {
+  const inset = 3;
+  const x0 = b.x + inset, x1 = b.x + b.w - inset, y0 = b.y + inset, y1 = b.y + b.h - 0.5;
+  const c0 = Math.floor(x0 / TILE), c1 = Math.floor(x1 / TILE);
+  const r0 = Math.floor(y0 / TILE), r1 = Math.floor(y1 / TILE);
+  for (let c = c0; c <= c1; c++) {
+    for (let r = r0; r <= r1; r++) {
+      if (world.tileAt(c, r) !== Tile.Spike) continue;
+      // Spikes occupy the lower 10 px of their tile.
+      if (y1 > r * TILE + 6) return true;
+    }
+  }
+  return false;
+}
+
+function moveX(b: Body, dx: number, world: TileQuery): boolean {
+  b.x += dx;
+  const r0 = Math.floor(b.y / TILE), r1 = Math.floor((b.y + b.h - 0.001) / TILE);
+  if (dx > 0) {
+    const c = Math.floor((b.x + b.w - 0.001) / TILE);
+    for (let r = r0; r <= r1; r++) if (blocksSide(world.tileAt(c, r))) {
+      b.x = c * TILE - b.w;
+      return true;
+    }
+  } else if (dx < 0) {
+    const c = Math.floor(b.x / TILE);
+    for (let r = r0; r <= r1; r++) if (blocksSide(world.tileAt(c, r))) {
+      b.x = (c + 1) * TILE;
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Returns +1 if it landed, -1 if it bonked a ceiling, 0 otherwise. */
+function moveY(b: Body, dy: number, world: TileQuery): number {
+  const prevBottom = b.y + b.h;
+  b.y += dy;
+  const c0 = Math.floor(b.x / TILE), c1 = Math.floor((b.x + b.w - 0.001) / TILE);
+  if (dy > 0) {
+    const r = Math.floor((b.y + b.h - 0.001) / TILE);
+    if (r < 0 || r >= ROWS) return 0;
+    for (let c = c0; c <= c1; c++) {
+      const t = world.tileAt(c, r);
+      const top = r * TILE;
+      if (t === Tile.Solid || (t === Tile.OneWay && b.dropTicks <= 0 && prevBottom <= top + 0.01)) {
+        b.y = top - b.h;
+        return 1;
+      }
+    }
+  } else if (dy < 0) {
+    const r = Math.floor(b.y / TILE);
+    if (r < 0) return 0;
+    for (let c = c0; c <= c1; c++) if (world.tileAt(c, r) === Tile.Solid) {
+      b.y = (r + 1) * TILE;
+      return -1;
+    }
+  }
+  return 0;
+}
+
+function standingOnOneWay(b: Body, world: TileQuery): boolean {
+  if (!b.onGround) return false;
+  const r = Math.floor((b.y + b.h + 1) / TILE);
+  const c0 = Math.floor(b.x / TILE), c1 = Math.floor((b.x + b.w - 0.001) / TILE);
+  let any = false;
+  for (let c = c0; c <= c1; c++) {
+    const t = world.tileAt(c, r);
+    if (t === Tile.Solid) return false;
+    if (t === Tile.OneWay) any = true;
+  }
+  return any;
+}
+
+/** Launch the body upward (stomps, pogo bounces). Refreshes the dash. */
+export function bounce(b: Body, speed: number, cuttable: boolean): void {
+  b.vy = -speed;
+  b.onGround = false;
+  b.coyote = 0;
+  b.jumpCuttable = cuttable;
+  b.canDash = true;
+  b.dashTicks = 0;
+}
+
+export function stepBody(b: Body, c: Controls, t: Tuning, world: TileQuery): StepEvents {
+  const ev: StepEvents = { jumped: false, landed: false, dashed: false, hitWall: false };
+
+  if (c.moveX !== 0) b.facing = c.moveX;
+  b.buffer = c.jumpPressed ? t.jumpBufferTicks : Math.max(0, b.buffer - 1);
+  b.coyote = b.onGround ? t.coyoteTicks : Math.max(0, b.coyote - 1);
+  if (b.dashCooldown > 0) b.dashCooldown--;
+  if (b.dropTicks > 0) b.dropTicks--;
+  if (b.onGround) b.canDash = true;
+
+  // Drop through a one-way platform: down + jump.
+  if (c.jumpPressed && c.moveY > 0 && standingOnOneWay(b, world)) {
+    b.dropTicks = 10;
+    b.buffer = 0;
+    b.onGround = false;
+    b.coyote = 0;
+  }
+
+  // Dash: 8-way, refreshed on landing, stomping or pogoing.
+  if (c.dashPressed && b.canDash && b.dashCooldown <= 0) {
+    let dx: number = c.moveX, dy: number = c.moveY;
+    if (dx === 0 && dy === 0) dx = b.facing;
+    if (b.onGround && dy > 0) dy = 0;
+    if (dx === 0 && dy === 0) dx = b.facing;
+    const len = Math.hypot(dx, dy);
+    b.vx = (dx / len) * t.dashSpeed;
+    b.vy = (dy / len) * t.dashSpeed;
+    b.dashTicks = t.dashTicks;
+    b.dashCooldown = t.dashCooldownTicks;
+    b.canDash = false;
+    b.jumpCuttable = false;
+    ev.dashed = true;
+  }
+
+  const canJump = b.buffer > 0 && b.coyote > 0;
+
+  if (b.dashTicks > 0) {
+    b.dashTicks--;
+    if (canJump) {
+      // Dash-jump: cancel the dash into a jump and keep the horizontal momentum.
+      b.dashTicks = 0;
+    } else if (b.dashTicks === 0) {
+      b.vx *= t.dashEndKeep;
+      if (b.vy < 0) b.vy *= t.dashEndKeep;
+    }
+  }
+
+  if (b.dashTicks <= 0) {
+    // Horizontal control. Full authority in the air: reversing uses airTurnAccel.
+    const target = c.moveX * t.runSpeed;
+    let accel: number;
+    if (c.moveX !== 0 && Math.abs(b.vx) > t.runSpeed && Math.sign(b.vx) === c.moveX) {
+      accel = t.overspeedDecay;
+    } else if (b.onGround) {
+      accel = c.moveX === 0 ? t.groundDecel : Math.sign(b.vx) === -c.moveX ? t.groundTurnAccel : t.groundAccel;
+    } else {
+      accel = c.moveX === 0 ? t.airDrag : Math.sign(b.vx) === -c.moveX ? t.airTurnAccel : t.airAccel;
+    }
+    b.vx = approach(b.vx, target, accel * DT);
+
+    if (canJump) {
+      b.vy = -t.jumpVelocity;
+      b.onGround = false;
+      b.coyote = 0;
+      b.buffer = 0;
+      b.jumpCuttable = true;
+      ev.jumped = true;
+    }
+
+    // Jump cancel: releasing jump while rising cuts the jump short immediately.
+    if (b.jumpCuttable && !c.jumpHeld && b.vy < 0) {
+      b.vy *= t.jumpCut;
+      b.jumpCuttable = false;
+    }
+    if (b.vy >= 0) b.jumpCuttable = false;
+
+    let g = b.vy < 0 ? t.gravity : t.gravity * t.fallGravityMult;
+    let maxFall = t.maxFall;
+    if (c.jumpHeld && Math.abs(b.vy) < t.apexThreshold) g *= t.apexGravityMult;
+    if (c.moveY > 0 && !b.onGround) {
+      g = t.fastFallGravity;
+      maxFall = t.fastFallMax;
+    }
+    b.vy = Math.min(b.vy + g * DT, Math.max(maxFall, b.vy));
+  }
+
+  if (moveX(b, b.vx * DT, world)) {
+    b.vx = 0;
+    ev.hitWall = true;
+  }
+  const wasGround = b.onGround;
+  const ry = moveY(b, b.vy * DT, world);
+  if (ry === 1) {
+    b.vy = 0;
+    b.onGround = true;
+    if (!wasGround) ev.landed = true;
+  } else {
+    b.onGround = false;
+    if (ry === -1) {
+      b.vy = 0;
+      b.jumpCuttable = false;
+    }
+  }
+  return ev;
+}

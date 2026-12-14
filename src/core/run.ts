@@ -1,0 +1,723 @@
+import { BossFight, type Bullet, type WeakPoint } from "./boss";
+import { bounce, makeBody, overlapsSolid, stepBody, touchesSpikes, type Body } from "./body";
+import { DT, ROWS, TILE, VIEW_H, VIEW_W } from "./constants";
+import type { Input } from "./input";
+import { hashString, mix, Rng } from "./rng";
+import { THEMES, type Theme } from "./themes";
+import { chunkHash, Tile, type EnemyKind } from "./tiles";
+import { ARENA_FLOOR, Track, type Piece, type ZoneMods } from "./track";
+import type { Tuning } from "./tuning";
+
+export type PlayerClass = "blade" | "ranger";
+
+export interface Player {
+  body: Body;
+  hp: number;
+  maxHp: number;
+  invuln: number;
+  /** Slash state (blade). */
+  slashTicks: number;
+  slashCd: number;
+  slashDx: number;
+  slashDy: number;
+  slashHits: Set<object>;
+  /** Arrow cooldown (ranger). */
+  arrowCd: number;
+  aimDx: number;
+  aimDy: number;
+  runAnim: number;
+}
+
+export interface Enemy {
+  kind: EnemyKind;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  vx: number;
+  baseY: number;
+  t: number;
+  fireCd: number;
+  alive: boolean;
+}
+
+export interface Arrow { x: number; y: number; vx: number; vy: number; life: number; }
+
+export interface Particle {
+  x: number; y: number; vx: number; vy: number; life: number; max: number;
+  color: "accent" | "accent2" | "red" | "white" | "black"; size: number;
+}
+
+export interface Afterimage { x: number; y: number; facing: 1 | -1; life: number; }
+
+export interface Door { x: number; themeIndex: number; risky: boolean; }
+
+export type RunMode = "run" | "arena" | "choice" | "dead";
+
+/** A path decision: which door was taken after each boss. Seed + choices reproduce a run. */
+export interface Choice { themeIndex: number; risky: boolean; }
+
+export interface RunConfig {
+  seed: string;
+  cls: PlayerClass;
+  /** Doors already chosen (for replaying a later part of a seed). */
+  choices?: Choice[];
+}
+
+export interface DevFlags {
+  god: boolean;
+  /** Restart the current section automatically on death or when it is cleared. */
+  loopSection: boolean;
+  /** Override the scroll speed (px/s); 0 = normal. */
+  scrollOverride: number;
+}
+
+export interface RatingEvent {
+  good: boolean;
+  seed: string;
+  zone: number;
+  index: number;
+  chunkSeed: number;
+  difficulty: number;
+  scrollSpeed: number;
+  hash: string;
+  width: number;
+  startHeight: number;
+  endHeight: number;
+  /** Base64 of the tiles, so a rated chunk can go into the library as-is. */
+  tiles: string;
+  enemies: { kind: EnemyKind; col: number; row: number }[];
+}
+
+const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+/** Portable base64 (no browser or Node APIs in core). */
+export function b64(bytes: Uint8Array): string {
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 3) {
+    const n = (bytes[i] << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
+    out += B64[(n >> 18) & 63] + B64[(n >> 12) & 63];
+    out += i + 1 < bytes.length ? B64[(n >> 6) & 63] : "=";
+    out += i + 2 < bytes.length ? B64[n & 63] : "=";
+  }
+  return out;
+}
+
+function rectsOverlap(ax: number, ay: number, aw: number, ah: number, bx: number, by: number, bw: number, bh: number): boolean {
+  return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+}
+
+function circleRect(cx: number, cy: number, r: number, x: number, y: number, w: number, h: number): boolean {
+  const nx = Math.max(x, Math.min(cx, x + w)), ny = Math.max(y, Math.min(cy, y + h));
+  return (cx - nx) ** 2 + (cy - ny) ** 2 < r * r;
+}
+
+export class Run {
+  readonly seed: string;
+  readonly seedNum: number;
+  readonly cls: PlayerClass;
+  readonly tuning: Tuning;
+  dev: DevFlags = { god: false, loopSection: false, scrollOverride: 0 };
+
+  track = new Track();
+  player!: Player;
+  enemies: Enemy[] = [];
+  pendingEnemies: Enemy[] = [];
+  bullets: Bullet[] = [];
+  arrows: Arrow[] = [];
+  particles: Particle[] = [];
+  afterimages: Afterimage[] = [];
+  doors: Door[] = [];
+  boss: BossFight | null = null;
+  bossPiece: Piece | null = null;
+
+  mode: RunMode = "run";
+  camX = 0;
+  scrollSpeed = 0;
+  tick = 0;
+  zone = 0;
+  theme: Theme = THEMES[0];
+  themeIndex = 0;
+  mods: ZoneMods = { difficulty: 0, speed: 0, scoreMult: 1 };
+  choices: Choice[] = [];
+  score = 0;
+  kills = 0;
+  bestX = 0;
+  /** Sounds etc. for the platform to play this tick. */
+  events: string[] = [];
+  ratings: RatingEvent[] = [];
+  /** The section (piece) the player most recently restarted from, for practice. */
+  sectionStart: Piece | null = null;
+  message = "";
+  messageTicks = 0;
+  shake = 0;
+  /** Counts section restarts, so tools can tell when an attempt starts over. */
+  restarts = 0;
+
+  private replayChoices: Choice[];
+  private fx = new Rng(1);
+  private clearedArenas = new Set<Piece>();
+
+  constructor(cfg: RunConfig, tuning: Tuning) {
+    this.seed = cfg.seed;
+    this.seedNum = hashString(cfg.seed);
+    this.cls = cfg.cls;
+    this.tuning = tuning;
+    this.replayChoices = [...(cfg.choices ?? [])];
+    this.fx = new Rng(mix(this.seedNum, 99));
+    this.track.buildZone(this.seedNum, 0, this.theme, 0, this.mods, tuning);
+    const h = this.track.pieces[0].chunk.startHeight;
+    this.player = this.makePlayer(40, (ROWS - h) * TILE - 14);
+    this.queueEnemies(this.track.pieces);
+    this.showMessage(this.theme.name, 150);
+  }
+
+  private makePlayer(x: number, y: number): Player {
+    const body = makeBody(x, y);
+    const maxHp = 3;
+    return {
+      body, hp: maxHp, maxHp, invuln: 0, slashTicks: 0, slashCd: 0, slashDx: 1, slashDy: 0,
+      slashHits: new Set(), arrowCd: 0, aimDx: 1, aimDy: 0, runAnim: 0,
+    };
+  }
+
+  showMessage(text: string, ticks = 120): void {
+    this.message = text;
+    this.messageTicks = ticks;
+  }
+
+  get currentPiece(): Piece | undefined {
+    return this.track.pieceAtCol(Math.floor((this.player.body.x + 5) / TILE));
+  }
+
+  private queueEnemies(pieces: Piece[]): void {
+    for (const p of pieces) for (const e of p.chunk.enemies) this.pendingEnemies.push(this.makeEnemy(e.kind, (p.startCol + e.col) * TILE, e.row * TILE));
+    this.pendingEnemies.sort((a, b) => a.x - b.x);
+  }
+
+  private makeEnemy(kind: EnemyKind, x: number, y: number): Enemy {
+    if (kind === "walker") return { kind, x: x + 2, y: y + 2, w: 12, h: 14, vx: -28, baseY: y, t: 0, fireCd: 0, alive: true };
+    return { kind, x: x + 2, y, w: 12, h: 10, vx: 0, baseY: y, t: 0, fireCd: 90, alive: true };
+  }
+
+  // ---------------------------------------------------------------- update
+
+  update(input: Input): void {
+    this.events.length = 0;
+    this.tick++;
+    if (this.messageTicks > 0) this.messageTicks--;
+    if (this.shake > 0) this.shake--;
+    if (input.rateGood || input.rateBad) this.rate(input.rateGood);
+
+    if (this.mode === "dead") {
+      this.updateFx();
+      return;
+    }
+
+    this.updateCamera();
+    this.updatePlayer(input);
+    this.updateEnemies();
+    this.updateArrows();
+    this.updateBullets();
+    if (this.boss) this.updateBoss();
+    if (this.mode === "choice") this.updateDoors(input);
+    this.updateFx();
+
+    const p = this.player.body;
+    if (p.x > this.bestX) {
+      this.score += Math.floor(p.x / TILE) - Math.floor(this.bestX / TILE);
+      this.bestX = p.x;
+    }
+    this.track.prune(Math.floor(this.camX / TILE) - 40);
+
+    if (this.dev.loopSection && this.sectionStart && this.mode === "run") {
+      const s = this.sectionStart;
+      if (p.x >= (s.startCol + s.chunk.width) * TILE) this.restartSection();
+    }
+  }
+
+  private updateCamera(): void {
+    if (this.mode === "arena" || this.mode === "choice") return;
+    const ahead = this.track.pieceAtCol(Math.floor(this.camX / TILE));
+    let target = ahead ? ahead.scrollSpeed : this.scrollSpeed;
+    if (this.dev.scrollOverride > 0) target = this.dev.scrollOverride;
+    // Ease into speed changes so a jump in speed never catches you off guard.
+    this.scrollSpeed += (target - this.scrollSpeed) * 0.02;
+    if (this.tick < 90) this.scrollSpeed = target * (this.tick / 90);
+    this.camX += this.scrollSpeed * DT;
+
+    // Lock into an arena when it fills the screen.
+    const arena = this.track.pieces.find((pc) => pc.kind === "arena" && pc.lockX !== undefined && this.camX >= pc.lockX && !this.clearedArenas.has(pc));
+    if (arena && arena.lockX !== undefined) {
+      this.camX = arena.lockX;
+      this.enterArena(arena);
+    }
+  }
+
+  private enterArena(pc: Piece): void {
+    this.mode = "arena";
+    this.bossPiece = pc;
+    this.clearedArenas.add(pc);
+    this.enemies = [];
+    this.bullets = [];
+    this.pendingEnemies = this.pendingEnemies.filter((e) => e.x > (pc.startCol + pc.chunk.width) * TILE);
+    const floorY = (ROWS - ARENA_FLOOR) * TILE;
+    const mini = pc.boss === "mini";
+    const intensity = Math.min(1.5, 0.35 + this.zone * 0.25 + this.mods.difficulty + (mini ? 0 : 0.2));
+    this.boss = new BossFight(
+      { mini, name: mini ? this.theme.miniName : this.theme.bossName, shape: this.theme.bossShape, intensity },
+      mix(this.seedNum, this.zone, pc.index, 7), floorY,
+    );
+    this.showMessage(this.boss.def.name, 120);
+    this.events.push(mini ? "miniboss" : "boss");
+  }
+
+  private controls(input: Input) {
+    const moveX = (input.right ? 1 : 0) - (input.left ? 1 : 0) as -1 | 0 | 1;
+    const moveY = (input.down ? 1 : 0) - (input.up ? 1 : 0) as -1 | 0 | 1;
+    return { moveX, moveY };
+  }
+
+  private updatePlayer(input: Input): void {
+    const pl = this.player;
+    const b = pl.body;
+    const t = this.tuning;
+    const { moveX, moveY } = this.controls(input);
+    const jumpPressed = input.jumpPressed;
+    const ev = stepBody(b, { moveX, moveY, jumpHeld: input.jump, jumpPressed, dashPressed: input.dashPressed }, t, this.track);
+    if (ev.jumped) this.events.push("jump");
+    if (ev.dashed) {
+      this.events.push("dash");
+      this.shake = Math.max(this.shake, 2);
+    }
+    if (ev.landed) this.dust(b.x + b.w / 2, b.y + b.h, 4);
+    if (b.dashTicks > 0 && this.tick % 2 === 0) this.afterimages.push({ x: b.x, y: b.y, facing: b.facing, life: 18 });
+    if (b.onGround && Math.abs(b.vx) > 10) pl.runAnim += Math.abs(b.vx) * DT * 0.12;
+    if (pl.invuln > 0) pl.invuln--;
+
+    // Screen edges: the left edge pushes you; get pinned against a wall and you're crushed.
+    if (b.x < this.camX) {
+      b.x = this.camX;
+      if (b.vx < 0) b.vx = 0;
+      if (overlapsSolid(b, this.track)) {
+        this.hurt(true, "crushed");
+        return;
+      }
+    }
+    const maxX = this.camX + VIEW_W - b.w;
+    if (b.x > maxX) {
+      b.x = maxX;
+      if (b.vx > 0) b.vx = 0;
+    }
+    if (b.y > VIEW_H + 8) {
+      this.hurt(true, "fell");
+      return;
+    }
+    if (b.y < -40) b.y = -40;
+    if (touchesSpikes(b, this.track)) this.hurt(false, "spikes");
+
+    // Aim: up/down override, otherwise facing.
+    pl.aimDx = moveX !== 0 ? moveX : moveY !== 0 ? 0 : b.facing;
+    pl.aimDy = moveY;
+    if (moveY > 0 && b.onGround) pl.aimDy = 0, pl.aimDx = b.facing;
+
+    if (pl.slashCd > 0) pl.slashCd--;
+    if (pl.arrowCd > 0) pl.arrowCd--;
+    if (input.attackPressed) {
+      if (this.cls === "blade" && pl.slashCd <= 0) {
+        pl.slashTicks = t.slashTicks;
+        pl.slashCd = t.slashCooldownTicks;
+        // Blades swing up, down (in the air) or forward.
+        pl.slashDy = moveY < 0 ? -1 : moveY > 0 && !b.onGround ? 1 : 0;
+        pl.slashDx = pl.slashDy !== 0 ? 0 : b.facing;
+        pl.slashHits.clear();
+        this.events.push("slash");
+      } else if (this.cls === "ranger" && pl.arrowCd <= 0 && this.arrows.length < 5) {
+        pl.arrowCd = t.arrowCooldownTicks;
+        let dx = pl.aimDx, dy = pl.aimDy;
+        if (dx === 0 && dy === 0) dx = b.facing;
+        const len = Math.hypot(dx, dy);
+        this.arrows.push({ x: b.x + b.w / 2, y: b.y + 5, vx: (dx / len) * t.arrowSpeed, vy: (dy / len) * t.arrowSpeed, life: 70 });
+        this.events.push("shoot");
+      }
+    }
+    if (pl.slashTicks > 0) {
+      pl.slashTicks--;
+      this.resolveSlash();
+    }
+  }
+
+  /** The slash hitbox in world space. */
+  slashBox(): { x: number; y: number; w: number; h: number } {
+    const pl = this.player, b = pl.body, r = this.tuning.slashReach;
+    if (pl.slashDy < 0) return { x: b.x - 7, y: b.y - r, w: b.w + 14, h: r + 2 };
+    if (pl.slashDy > 0) return { x: b.x - 7, y: b.y + b.h - 2, w: b.w + 14, h: r };
+    return pl.slashDx > 0 ? { x: b.x + b.w - 2, y: b.y - 6, w: r, h: b.h + 10 } : { x: b.x - r + 2, y: b.y - 6, w: r, h: b.h + 10 };
+  }
+
+  private resolveSlash(): void {
+    const pl = this.player;
+    const s = this.slashBox();
+    let pogo = false;
+    for (const e of this.enemies) {
+      if (!e.alive || pl.slashHits.has(e)) continue;
+      if (rectsOverlap(s.x, s.y, s.w, s.h, e.x, e.y, e.w, e.h)) {
+        pl.slashHits.add(e);
+        this.killEnemy(e);
+        pogo = true;
+      }
+    }
+    for (const bl of this.bullets) {
+      if (bl.soft && bl.warn <= 0 && circleRect(bl.x, bl.y, bl.r + 2, s.x, s.y, s.w, s.h)) {
+        bl.life = 0;
+        this.burst(bl.x, bl.y, 3, "white");
+        pogo = true;
+      }
+    }
+    if (this.boss) {
+      for (const w of this.boss.weakPoints) {
+        if (pl.slashHits.has(w)) continue;
+        if (circleRect(w.x + this.camX, w.y, w.r, s.x, s.y, s.w, s.h) && this.hitWeakPoint(w)) {
+          pl.slashHits.add(w);
+          pogo = true;
+        }
+      }
+    }
+    // Down-slashing spikes bounces you too.
+    if (pl.slashDy > 0 && !pl.slashHits.has(this)) {
+      const r = Math.floor((s.y + s.h - 1) / TILE);
+      for (let c = Math.floor(s.x / TILE); c <= Math.floor((s.x + s.w) / TILE); c++) {
+        if (this.track.tileAt(c, r) === Tile.Spike) pogo = true;
+      }
+    }
+    if (pogo && pl.slashDy > 0 && !pl.slashHits.has(this)) {
+      pl.slashHits.add(this); // one pogo per swing
+      bounce(pl.body, this.tuning.pogoBounce, true);
+      this.events.push("pogo");
+    }
+  }
+
+  private hitWeakPoint(w: WeakPoint): boolean {
+    if (!this.boss || !this.boss.hit(w)) return false;
+    this.score += Math.round(100 * this.mods.scoreMult);
+    this.burst(w.x + this.camX, w.y, 10, "red");
+    this.shake = Math.max(this.shake, 6);
+    this.events.push("bosshit");
+    return true;
+  }
+
+  private killEnemy(e: Enemy): void {
+    e.alive = false;
+    this.kills++;
+    this.score += Math.round(50 * this.mods.scoreMult);
+    this.burst(e.x + e.w / 2, e.y + e.h / 2, 10, "accent2");
+    this.events.push("kill");
+  }
+
+  hurt(respawn: boolean, why: string): void {
+    const pl = this.player;
+    const invulnerable = pl.invuln > 0 || pl.body.dashTicks > 0 || this.dev.god;
+    if (!(invulnerable && !respawn)) {
+      if (!this.dev.god) pl.hp--;
+      pl.invuln = this.tuning.hurtInvulnTicks;
+      this.events.push("hurt");
+      this.shake = 10;
+      this.burst(pl.body.x + 5, pl.body.y + 7, 12, "black");
+    }
+    if (pl.hp <= 0) {
+      if (this.dev.loopSection && this.sectionStart) {
+        this.restartSection();
+        return;
+      }
+      this.mode = "dead";
+      this.events.push("dead");
+      this.showMessage(why.toUpperCase(), 9999);
+      return;
+    }
+    if (respawn) {
+      if (this.dev.loopSection && this.sectionStart) {
+        this.restartSection();
+        return;
+      }
+      this.respawnAhead();
+    } else {
+      pl.body.vy = -220;
+      pl.body.vx = -pl.body.facing * 120;
+    }
+  }
+
+  /** Put the player back on safe ground just ahead of the screen edge. */
+  private respawnAhead(): void {
+    const b = this.player.body;
+    let col = Math.floor((this.camX + 56) / TILE);
+    for (let tries = 0; tries < 40; tries++, col++) {
+      let top = -1;
+      for (let r = 0; r < ROWS; r++) {
+        const t = this.track.tileAt(col, r);
+        if (t === Tile.Solid || t === Tile.OneWay) { top = r; break; }
+      }
+      if (top > 2 && this.track.tileAt(col, top - 1) === Tile.Empty && this.track.tileAt(col + 1, top) === Tile.Solid) {
+        b.x = col * TILE + 3;
+        b.y = top * TILE - b.h - 1;
+        break;
+      }
+    }
+    b.vx = 0;
+    b.vy = 0;
+    b.dashTicks = 0;
+  }
+
+  private updateEnemies(): void {
+    const view = this.camX + VIEW_W + 24;
+    while (this.pendingEnemies.length && this.pendingEnemies[0].x < view) this.enemies.push(this.pendingEnemies.shift()!);
+    const b = this.player.body;
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      e.t++;
+      if (e.kind === "walker") {
+        const nx = e.x + e.vx * DT;
+        const frontCol = Math.floor((e.vx < 0 ? nx : nx + e.w) / TILE);
+        const footRow = Math.floor((e.y + e.h + 1) / TILE);
+        const bodyRow = Math.floor((e.y + e.h - 1) / TILE);
+        const wall = this.track.tileAt(frontCol, bodyRow) === Tile.Solid;
+        const ground = this.track.tileAt(frontCol, footRow);
+        if (wall || (ground !== Tile.Solid && ground !== Tile.OneWay)) e.vx = -e.vx;
+        else e.x = nx;
+      } else {
+        e.y = e.baseY + Math.sin(e.t * 0.05) * 10;
+        e.fireCd--;
+        if (e.fireCd <= 0 && e.x < this.camX + VIEW_W - 10 && e.x > this.camX + 10) {
+          e.fireCd = 160;
+          const a = Math.atan2(b.y + 7 - e.y, b.x + 5 - e.x);
+          this.bullets.push({ x: e.x + 6, y: e.y + 5, vx: Math.cos(a) * 85, vy: Math.sin(a) * 85, r: 3, soft: true, warn: 0, life: 300 });
+          this.events.push("enemyshot");
+        }
+      }
+      if (rectsOverlap(b.x, b.y, b.w, b.h, e.x, e.y, e.w, e.h)) {
+        // Stomp: falling onto an enemy from above kills it and bounces you (both classes).
+        const prevBottom = b.y + b.h - b.vy * DT;
+        if (b.vy > 0 && prevBottom <= e.y + 6) {
+          this.killEnemy(e);
+          bounce(b, this.tuning.stompBounce, true);
+          this.events.push("stomp");
+        } else if (b.dashTicks <= 0) {
+          this.hurt(false, "hit");
+        }
+      }
+      if (e.x < this.camX - 64) e.alive = false;
+    }
+    this.enemies = this.enemies.filter((e) => e.alive);
+  }
+
+  private updateArrows(): void {
+    for (const a of this.arrows) {
+      a.x += a.vx * DT;
+      a.y += a.vy * DT;
+      a.life--;
+      if (this.track.tileAt(Math.floor(a.x / TILE), Math.floor(a.y / TILE)) === Tile.Solid) a.life = 0;
+      for (const e of this.enemies) {
+        if (e.alive && a.life > 0 && a.x > e.x && a.x < e.x + e.w && a.y > e.y && a.y < e.y + e.h) {
+          this.killEnemy(e);
+          a.life = 0;
+        }
+      }
+      if (this.boss && a.life > 0) {
+        for (const w of this.boss.weakPoints) {
+          if ((a.x - this.camX - w.x) ** 2 + (a.y - w.y) ** 2 < (w.r + 3) ** 2 && w.open && this.hitWeakPoint(w)) {
+            a.life = 0;
+            break;
+          }
+        }
+      }
+    }
+    this.arrows = this.arrows.filter((a) => a.life > 0);
+  }
+
+  private updateBullets(): void {
+    const b = this.player.body;
+    const inArena = !!this.boss;
+    for (const bl of this.bullets) {
+      if (bl.warn > 0) {
+        bl.warn--;
+        continue;
+      }
+      bl.x += bl.vx * DT;
+      bl.y += bl.vy * DT;
+      bl.life--;
+      // Boss bullets live in screen space; convert using the locked camera.
+      const wx = inArena ? bl.x + this.camX : bl.x;
+      if (circleRect(wx, bl.y, bl.r - 1, b.x + 2, b.y + 2, b.w - 4, b.h - 4)) {
+        this.hurt(false, "shot");
+        bl.life = 0;
+      }
+      if (bl.y > VIEW_H + 20 || bl.y < -30 || (inArena ? bl.x < -30 || bl.x > VIEW_W + 30 : bl.x < this.camX - 30 || bl.x > this.camX + VIEW_W + 30)) bl.life = 0;
+    }
+    this.bullets = this.bullets.filter((bl) => bl.life > 0);
+  }
+
+  private updateBoss(): void {
+    const boss = this.boss!;
+    const b = this.player.body;
+    boss.update(this.bullets, b.x - this.camX + 5, b.y + 7);
+    if (boss.defeated && this.tick % 6 === 0 && boss.deathTicks > 0) {
+      this.burst(this.camX + this.fx.range(60, VIEW_W - 60), this.fx.range(30, 170), 14, "accent");
+      this.shake = 8;
+      this.events.push("explode");
+    }
+    if (boss.defeated) this.bullets.length = 0;
+    if (boss.defeated && boss.deathTicks === 0) {
+      const mini = boss.def.mini;
+      this.score += Math.round((mini ? 400 : 1500) * this.mods.scoreMult);
+      this.boss = null;
+      if (mini) {
+        this.mode = "run";
+        this.showMessage("CLEAR", 60);
+      } else {
+        this.openDoors();
+      }
+    }
+  }
+
+  private openDoors(): void {
+    this.mode = "choice";
+    const pc = this.bossPiece!;
+    const rng = new Rng(mix(this.seedNum, this.zone, 31));
+    const options = THEMES.map((_, i) => i).filter((i) => i !== this.themeIndex);
+    const a = options.splice(rng.int(0, options.length - 1), 1)[0];
+    const c = options[rng.int(0, options.length - 1)];
+    const riskyLeft = rng.chance(0.5);
+    const lx = pc.lockX!;
+    this.doors = [
+      { x: lx + 6 * TILE, themeIndex: a, risky: riskyLeft },
+      { x: lx + 22 * TILE, themeIndex: c, risky: !riskyLeft },
+    ];
+    this.showMessage("CHOOSE YOUR PATH", 180);
+    // Replaying a recorded route: take the same door automatically.
+    const next = this.replayChoices.shift();
+    if (next) this.takeDoor(next);
+  }
+
+  private updateDoors(input: Input): void {
+    const b = this.player.body;
+    for (const d of this.doors) {
+      if (Math.abs(b.x + b.w / 2 - (d.x + 12)) < 14 && b.onGround && (input.up || input.menuUp)) {
+        this.takeDoor({ themeIndex: d.themeIndex, risky: d.risky });
+        return;
+      }
+    }
+  }
+
+  private takeDoor(choice: Choice): void {
+    this.choices.push(choice);
+    this.doors = [];
+    this.zone++;
+    this.themeIndex = choice.themeIndex;
+    this.theme = THEMES[choice.themeIndex];
+    if (choice.risky) {
+      this.mods = { difficulty: this.mods.difficulty + 0.12, speed: this.mods.speed + 10, scoreMult: this.mods.scoreMult + 0.5 };
+    } else {
+      this.mods = { ...this.mods, difficulty: Math.max(-0.1, this.mods.difficulty - 0.05) };
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + 1);
+    }
+    const before = this.track.pieces.length;
+    this.track.buildZone(this.seedNum, this.zone, this.theme, this.themeIndex, this.mods, this.tuning);
+    this.queueEnemies(this.track.pieces.slice(before));
+    this.mode = "run";
+    this.scrollSpeed = 0;
+    this.showMessage(`${this.theme.name}${choice.risky ? "  ·  RISKY" : ""}`, 150);
+    this.events.push("door");
+  }
+
+  // ---------------------------------------------------------------- practice tools
+
+  /** Restart from the start of the section the player is in (or the remembered one). */
+  restartSection(piece?: Piece): void {
+    const pc = piece ?? this.sectionStart ?? this.currentPiece;
+    if (!pc) return;
+    this.sectionStart = pc;
+    this.restarts++;
+    this.clearedArenas.clear();
+    for (const a of this.track.pieces) if (a.kind === "arena" && a.startCol < pc.startCol) this.clearedArenas.add(a);
+    this.mode = "run";
+    this.boss = null;
+    this.bossPiece = null;
+    this.bullets = [];
+    this.arrows = [];
+    this.enemies = [];
+    this.doors = [];
+    this.pendingEnemies = [];
+    this.queueEnemies(this.track.pieces.filter((p) => p.startCol >= pc.startCol));
+    this.camX = pc.startCol * TILE;
+    this.scrollSpeed = pc.scrollSpeed;
+    const pl = this.makePlayer(this.camX + 26, (ROWS - pc.chunk.startHeight) * TILE - 14);
+    pl.hp = this.player.maxHp;
+    this.player = pl;
+  }
+
+  /** Jump forward to a later section of this seed (builds zones along the default doors). */
+  skipToSection(zone: number, index: number): void {
+    let guard = 0;
+    while (this.zone < zone && guard++ < 20) {
+      if (!this.boss && this.mode !== "choice") {
+        const arena = this.track.pieces.find((p) => p.boss === "boss" && p.zone === this.zone);
+        if (!arena) break;
+        this.camX = arena.lockX!;
+        this.bossPiece = arena;
+        this.clearedArenas.add(arena);
+        this.openDoors();
+      }
+      if (this.mode === "choice") {
+        const d = this.replayChoices.shift() ?? { themeIndex: this.doors[0].themeIndex, risky: this.doors[0].risky };
+        this.takeDoor(d);
+      }
+    }
+    const target = this.track.pieces.find((p) => p.zone === zone && p.index === index);
+    if (target) this.restartSection(target);
+  }
+
+  private rate(good: boolean): void {
+    const pc = this.currentPiece;
+    if (!pc || !pc.built) {
+      this.showMessage("NOT A GENERATED CHUNK", 60);
+      return;
+    }
+    const c = pc.chunk;
+    this.ratings.push({
+      good, seed: this.seed, zone: pc.zone, index: pc.index, chunkSeed: pc.built.seed,
+      difficulty: pc.difficulty, scrollSpeed: pc.scrollSpeed, hash: chunkHash(c), width: c.width,
+      startHeight: c.startHeight, endHeight: c.endHeight, tiles: b64(c.tiles), enemies: c.enemies.map((e) => ({ ...e })),
+    });
+    this.showMessage(good ? "CHUNK RATED GOOD" : "CHUNK RATED BAD", 60);
+    this.events.push(good ? "rategood" : "ratebad");
+  }
+
+  // ---------------------------------------------------------------- fx
+
+  private burst(x: number, y: number, n: number, color: Particle["color"]): void {
+    for (let i = 0; i < n; i++) {
+      const a = this.fx.range(0, Math.PI * 2), s = this.fx.range(40, 160);
+      this.particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 40, life: 0, max: this.fx.int(16, 30), color, size: this.fx.int(1, 3) });
+    }
+  }
+
+  private dust(x: number, y: number, n: number): void {
+    for (let i = 0; i < n; i++) this.particles.push({ x, y, vx: this.fx.range(-50, 50), vy: this.fx.range(-40, -5), life: 0, max: 14, color: "black", size: 2 });
+  }
+
+  private updateFx(): void {
+    for (const p of this.particles) {
+      p.x += p.vx * DT;
+      p.y += p.vy * DT;
+      p.vy += 300 * DT;
+      p.life++;
+    }
+    this.particles = this.particles.filter((p) => p.life < p.max);
+    for (const a of this.afterimages) a.life--;
+    this.afterimages = this.afterimages.filter((a) => a.life > 0);
+  }
+
+  /** A compact digest of the simulation state, for determinism tests and replays. */
+  stateHash(): number {
+    const b = this.player.body;
+    return mix(Math.round(b.x * 100), Math.round(b.y * 100), Math.round(this.camX * 100), this.player.hp, this.enemies.length, this.bullets.length, this.score);
+  }
+}

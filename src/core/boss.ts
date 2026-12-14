@@ -1,0 +1,197 @@
+import { VIEW_H, VIEW_W } from "./constants";
+import { Rng } from "./rng";
+import type { Theme } from "./themes";
+
+/**
+ * Boss fights. The boss itself is scenery: a huge silhouette filling the background that you
+ * can't touch. Its attacks are bullet-hell projectiles in the play space. Weak points open up
+ * in red on its body; hit them by jumping up and slashing, or with arrows.
+ */
+export interface Bullet {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  /** Soft bullets can be cut by a slash. */
+  soft: boolean;
+  /** Ticks before the bullet becomes dangerous (telegraph). */
+  warn: number;
+  life: number;
+}
+
+export interface WeakPoint {
+  x: number;
+  y: number;
+  r: number;
+  hp: number;
+  maxHp: number;
+  open: boolean;
+  /** Ticks since last hit (for the flash). */
+  flash: number;
+}
+
+type Pattern = "radial" | "aimed" | "rain" | "sweep" | "wall";
+
+export interface BossDef {
+  mini: boolean;
+  name: string;
+  shape: Theme["bossShape"];
+  /** 0..~1.5: bullet density and speed. */
+  intensity: number;
+}
+
+export class BossFight {
+  readonly def: BossDef;
+  weakPoints: WeakPoint[] = [];
+  tick = 0;
+  /** Where bullets come from (the boss's core, in screen space). */
+  coreX = VIEW_W / 2;
+  coreY = 70;
+  pattern: Pattern = "radial";
+  patternTick = 0;
+  openTimer = 0;
+  introTicks = 90;
+  deathTicks = 0;
+  defeated = false;
+  private rng: Rng;
+  private patterns: Pattern[];
+  private sweepAngle = 0;
+  private wallGapY = 0;
+
+  /** floorY = screen y of the arena floor top. */
+  constructor(def: BossDef, seed: number, floorY: number) {
+    this.def = def;
+    this.rng = new Rng(seed);
+    const hpEach = def.mini ? 2 : 3;
+    // Weak point heights are chosen so they are reachable: standing jump + slash reaches
+    // ~80 px above the floor; the arena platforms add ~64 px.
+    const spots = def.mini
+      ? [[150, floorY - 70], [330, floorY - 70], [240, floorY - 125]]
+      : [[90, floorY - 60], [390, floorY - 60], [170, floorY - 120], [310, floorY - 120], [240, floorY - 165]];
+    for (const [x, y] of spots) this.weakPoints.push({ x, y, r: 9, hp: hpEach, maxHp: hpEach, open: false, flash: 99 });
+    this.patterns = def.mini ? ["aimed", "radial", "rain"] : ["radial", "aimed", "sweep", "wall", "rain"];
+    this.pattern = this.patterns[0];
+    this.coreY = Math.min(40, floorY - 200);
+  }
+
+  get alive(): WeakPoint[] {
+    return this.weakPoints.filter((w) => w.hp > 0);
+  }
+
+  get hpFraction(): number {
+    let hp = 0, max = 0;
+    for (const w of this.weakPoints) { hp += w.hp; max += w.maxHp; }
+    return max ? hp / max : 0;
+  }
+
+  /** Damage an open weak point. Returns true if it was hit. */
+  hit(w: WeakPoint): boolean {
+    if (!w.open || w.hp <= 0 || this.defeated) return false;
+    w.hp--;
+    w.flash = 0;
+    if (w.hp <= 0) w.open = false;
+    if (this.alive.length === 0) {
+      this.defeated = true;
+      this.deathTicks = 120;
+    }
+    return true;
+  }
+
+  update(bullets: Bullet[], playerX: number, playerY: number): void {
+    this.tick++;
+    for (const w of this.weakPoints) w.flash++;
+    if (this.defeated) {
+      this.deathTicks = Math.max(0, this.deathTicks - 1);
+      return;
+    }
+    if (this.introTicks > 0) {
+      this.introTicks--;
+      return;
+    }
+    const k = this.def.intensity;
+
+    // Weak points open in rounds; more of them open as the boss gets desperate.
+    this.openTimer--;
+    if (this.openTimer <= 0) {
+      const open = this.weakPoints.some((w) => w.open);
+      for (const w of this.weakPoints) w.open = false;
+      if (open) {
+        this.openTimer = Math.round(110 - 30 * Math.min(1, k));
+      } else {
+        const alive = this.alive;
+        const n = Math.min(alive.length, this.hpFraction < 0.4 ? 2 : 1 + (this.rng.chance(0.3) ? 1 : 0));
+        for (let i = 0; i < n; i++) {
+          const pick = alive.splice(this.rng.int(0, alive.length - 1), 1)[0];
+          pick.open = true;
+        }
+        this.openTimer = 200;
+      }
+    }
+
+    this.patternTick++;
+    const patternLen = 220;
+    if (this.patternTick >= patternLen) {
+      this.patternTick = 0;
+      this.pattern = this.patterns[this.rng.int(0, this.patterns.length - 1)];
+      this.sweepAngle = this.rng.range(0, Math.PI * 2);
+      this.wallGapY = this.rng.int(0, 2);
+    }
+    if (this.patternTick < 30) return; // breather between patterns
+
+    const t = this.patternTick;
+    const spd = 70 + 45 * k;
+    const shoot = (x: number, y: number, ang: number, s: number, soft = true, warn = 0) =>
+      bullets.push({ x, y, vx: Math.cos(ang) * s, vy: Math.sin(ang) * s, r: 4, soft, warn, life: 600 });
+
+    switch (this.pattern) {
+      case "radial": {
+        const every = Math.round(48 - 16 * Math.min(1, k));
+        if (t % every === 0) {
+          const n = 10 + Math.round(6 * k);
+          const off = this.rng.range(0, Math.PI * 2);
+          for (let i = 0; i < n; i++) shoot(this.coreX, this.coreY, off + (i / n) * Math.PI * 2, spd);
+        }
+        break;
+      }
+      case "aimed": {
+        if (t % Math.round(40 - 12 * Math.min(1, k)) === 0) {
+          const base = Math.atan2(playerY - this.coreY, playerX - this.coreX);
+          const n = 3 + Math.round(2 * k);
+          for (let i = 0; i < n; i++) shoot(this.coreX, this.coreY, base + (i - (n - 1) / 2) * 0.22, spd * 1.25);
+        }
+        break;
+      }
+      case "sweep": {
+        if (t % 5 === 0) {
+          this.sweepAngle += 0.21;
+          shoot(this.coreX, this.coreY, this.sweepAngle, spd);
+          if (k > 0.6) shoot(this.coreX, this.coreY, this.sweepAngle + Math.PI, spd);
+        }
+        break;
+      }
+      case "rain": {
+        if (t % Math.max(6, Math.round(14 - 6 * k)) === 0) {
+          const x = this.rng.range(10, VIEW_W - 10);
+          bullets.push({ x, y: -6, vx: 0, vy: spd * 1.1, r: 4, soft: true, warn: 30, life: 600 });
+        }
+        break;
+      }
+      case "wall": {
+        // A column of hard bullets sweeps across the arena with a gap to slip through.
+        if (t % 90 === 31) {
+          const fromLeft = this.rng.chance(0.5);
+          const gap = this.wallGapY = (this.wallGapY + 1 + this.rng.int(0, 1)) % 3;
+          const floor = VIEW_H - 32;
+          for (let y = floor - 6; y > floor - 150; y -= 11) {
+            const rel = floor - y;
+            const inGap = rel > 8 + gap * 40 && rel < 8 + gap * 40 + 38;
+            if (inGap) continue;
+            bullets.push({ x: fromLeft ? -6 : VIEW_W + 6, y, vx: (fromLeft ? 1 : -1) * spd * 0.9, vy: 0, r: 4, soft: false, warn: 40, life: 900 });
+          }
+        }
+        break;
+      }
+    }
+  }
+}

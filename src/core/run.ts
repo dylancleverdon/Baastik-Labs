@@ -421,13 +421,6 @@ export class Run {
         pogo = true;
       }
     }
-    for (const bl of this.bullets) {
-      if (bl.soft && bl.warn <= 0 && circleRect(bl.x, bl.y, bl.r + 2, s.x, s.y, s.w, s.h)) {
-        bl.life = 0;
-        this.burst(bl.x, bl.y, 3, "white");
-        pogo = true;
-      }
-    }
     if (this.boss) {
       for (const w of this.boss.weakPoints) {
         if (pl.slashHits.has(w)) continue;
@@ -610,7 +603,7 @@ export class Run {
       // Boss bullets live in screen space; convert using the locked camera.
       const wx = inArena ? bl.x + this.camX : bl.x;
       if (circleRect(wx, bl.y, bl.r - 1, b.x + 2, b.y + 2, b.w - 4, b.h - 4)) {
-        this.hurt(false, "shot");
+        this.hurt(false, "shot", true);
         bl.life = 0;
       }
       if (bl.y > VIEW_H + 20 || bl.y < -30 || (inArena ? bl.x < -30 || bl.x > VIEW_W + 30 : bl.x < this.camX - 30 || bl.x > this.camX + VIEW_W + 30)) bl.life = 0;

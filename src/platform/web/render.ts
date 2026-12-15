@@ -914,7 +914,7 @@ export class Renderer {
       this.shadowText(s, VIEW_W / 2, y, sel ? theme.accent : "#fff");
     });
     ctx.font = "8px monospace";
-    const hint = app.menuIndex === 0 ? (app.cls === "blade" ? "SLASH UP / FORWARD / DOWN. DOWN-SLASH TO POGO. CUTS SOFT BULLETS." : "SHOOT ARROWS IN 8 DIRECTIONS. HIT WEAK POINTS FROM RANGE.")
+    const hint = app.menuIndex === 0 ? (app.cls === "blade" ? "SLASH UP / FORWARD / DOWN. DOWN-SLASH TO POGO. HITS WEAK POINTS." : "SHOOT ARROWS IN 8 DIRECTIONS. HIT WEAK POINTS FROM RANGE.")
       : app.menuIndex === 1 ? "TYPE A SEED TO REPLAY A RUN. ◀ ▶ CLEARS. EMPTY = RANDOM."
       : app.menuIndex === 2 ? "SAVE POINTS: EVERY BOSS YOU BEAT LETS YOU START FROM THE NEXT SECTION."
       : `BOTH CLASSES CAN STOMP ENEMIES.${app.save.best ? `  BEST ${app.save.best}` : ""}`;

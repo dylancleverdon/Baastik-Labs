@@ -13,7 +13,7 @@ export interface Bullet {
   vx: number;
   vy: number;
   r: number;
-  /** Soft bullets can be cut by a slash. */
+  /** Unused: no bullet can be slashed. */
   soft: boolean;
   /** Ticks before the bullet becomes dangerous (telegraph). */
   warn: number;

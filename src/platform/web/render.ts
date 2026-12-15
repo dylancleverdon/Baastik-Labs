@@ -478,33 +478,9 @@ export class Renderer {
               }
             }
           }
-          // Building edge facing the sun picks up a thin rim of light.
-          if (tr.tileAt(c + 1, r) !== Tile.Solid && sunX > x) {
-            ctx.fillStyle = mixColor(theme.glow, theme.skyBottom, 0.2, roof ? 0.6 : 0.3);
-            ctx.fillRect(x + TILE - 1, y, 1, TILE);
-          } else if (tr.tileAt(c - 1, r) !== Tile.Solid && sunX < x) {
-            ctx.fillStyle = mixColor(theme.glow, theme.skyBottom, 0.2, roof ? 0.6 : 0.3);
-            ctx.fillRect(x, y, 1, TILE);
-          }
-          if (roof) {
-            // Parapet lip overhanging the edges.
-            ctx.fillStyle = "#000";
-            if (tr.tileAt(c - 1, r) === Tile.Empty) ctx.fillRect(x - 1.5, y, 2, 4);
-            if (tr.tileAt(c + 1, r) === Tile.Empty) ctx.fillRect(x + TILE - 0.5, y, 2, 4);
-          }
-          if (roof) {
-            ctx.fillStyle = mixColor(theme.accent, "#000000", 0, 0.35);
-            ctx.fillRect(x, y - 1, TILE, 3);
-            ctx.fillStyle = theme.accent;
-            ctx.fillRect(x, y, TILE, 1);
-          }
         } else if (t === Tile.OneWay) {
           ctx.fillStyle = "#000";
           ctx.fillRect(x, y, TILE, 5);
-          ctx.fillStyle = mixColor(theme.accent, "#000000", 0.2, 0.8);
-          ctx.fillRect(x, y, TILE, 1);
-          ctx.fillStyle = "rgba(0,0,0,0.5)";
-          if (c % 2 === 0) ctx.fillRect(x + 7, y + 5, 2, 6);
         } else if (t === Tile.Spike) {
           ctx.fillStyle = "#000";
           ctx.beginPath();
@@ -535,11 +511,6 @@ export class Renderer {
     ctx.fillRect(-3, 1, 5, 4);
     // Torso (leaning into motion).
     ctx.beginPath(); ctx.moveTo(-3, 5); ctx.lineTo(3, 5); ctx.lineTo(2.5, 10); ctx.lineTo(-2.5, 10); ctx.closePath(); ctx.fill();
-    // Coat tail / scarf trailing behind.
-    const flutter = Math.sin(anim * 3 + y * 0.1) * 1.5;
-    ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.moveTo(-2, 5); ctx.lineTo(-7, 4 + flutter + (air ? -vy * 0.008 : 0)); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-2, 9); ctx.lineTo(-5, 12 + flutter * 0.5); ctx.stroke();
     // Legs.
     ctx.lineWidth = 2;
     if (air) {
@@ -550,10 +521,6 @@ export class Renderer {
       ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(a, 14); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(-a, 14); ctx.stroke();
     }
-    // Weapon on the back.
-    ctx.lineWidth = 1;
-    if (cls === "blade") { ctx.beginPath(); ctx.moveTo(-4, 11); ctx.lineTo(3, 2); ctx.stroke(); }
-    else { ctx.beginPath(); ctx.arc(-2.5, 7, 4, -1.4, 1.4); ctx.stroke(); }
     ctx.restore();
   }
 
@@ -565,8 +532,6 @@ export class Renderer {
     }
     if (pl.invuln > 0 && Math.floor(t / 3) % 2 === 0) return;
     const x = b.x - camX;
-    // Thin neon rim, then pure black body on top: maximum contrast.
-    this.drawSilhouette(x - 1, b.y, b.facing, pl.runAnim, !b.onGround, b.vy, mixColor(run.theme.accent, "#ffffff", 0.3, 0.55), run.cls);
     this.drawSilhouette(x, b.y, b.facing, pl.runAnim, !b.onGround, b.vy, "#000", run.cls);
     if (run.shield) {
       ctx.strokeStyle = `rgba(255,255,255,${0.35 + 0.15 * Math.sin(t * 0.1)})`;
@@ -883,17 +848,13 @@ export class Renderer {
 
   private shadowText(s: string, x: number, y: number, col: string): void {
     const ctx = this.ctx;
-    ctx.fillStyle = "#000";
-    ctx.fillText(s, x + 1, y + 1);
     ctx.fillStyle = col;
     ctx.fillText(s, x, y);
   }
 
   private glitchText(s: string, x: number, y: number, a: string, b: string, t: number): void {
     const ctx = this.ctx;
-    const j = Math.floor(t / 5) % 9 === 0 ? 2 : 1;
-    ctx.fillStyle = a; ctx.fillText(s, x - j, y);
-    ctx.fillStyle = b; ctx.fillText(s, x + j, y);
+    void a; void b; void t;
     ctx.fillStyle = "#000"; ctx.fillText(s, x, y);
   }
 
@@ -961,7 +922,7 @@ export class Renderer {
       : app.menuIndex === 2 ? "SAVE POINTS: EVERY BOSS YOU BEAT LETS YOU START FROM THE NEXT SECTION."
       : `BOTH CLASSES CAN STOMP ENEMIES.${app.save.best ? `  BEST ${app.save.best}` : ""}`;
     this.shadowText(hint, VIEW_W / 2, 208, "rgba(255,255,255,0.85)");
-    this.shadowText("MOVE ARROWS/WASD · JUMP SPACE/Z · ATTACK X/J · DASH C/SHIFT · PAUSE ESC · DEV `", VIEW_W / 2, VIEW_H - 14, "rgba(255,255,255,0.75)");
+    this.shadowText("MOVE ARROWS/WASD · JUMP SPACE/Z · ATTACK K/X · DASH J/SHIFT · 2× JUMP = UP-DASH · PAUSE ESC · DEV `", VIEW_W / 2, VIEW_H - 14, "rgba(255,255,255,0.75)");
   }
 
   private drawMenu(title: string, items: string[], index: number, run: Run): void {

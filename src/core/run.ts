@@ -266,6 +266,8 @@ export class Run {
     }
   }
 
+  private lastJumpTap = -999;
+
   private updateCamera(): void {
     if (this.mode === "arena" || this.mode === "choice") return;
     const ahead = this.track.pieceAtCol(Math.floor(this.camX / TILE));
@@ -275,6 +277,9 @@ export class Run {
     this.scrollSpeed += (target - this.scrollSpeed) * 0.02;
     if (this.tick < 90) this.scrollSpeed = target * (this.tick / 90);
     this.camX += this.scrollSpeed * DT;
+    // Follow the player when they outrun the scroll.
+    const lead = this.player.body.x - (this.camX + VIEW_W * 0.55);
+    if (lead > 0) this.camX += lead;
 
     // Lock into an arena when it fills the screen.
     const arena = this.track.pieces.find((pc) => pc.kind === "arena" && pc.lockX !== undefined && this.camX >= pc.lockX && !this.clearedArenas.has(pc));
@@ -293,7 +298,7 @@ export class Run {
     this.pendingEnemies = this.pendingEnemies.filter((e) => e.x > (pc.startCol + pc.chunk.width) * TILE);
     const floorY = (ROWS - ARENA_FLOOR) * TILE;
     const mini = pc.boss === "mini";
-    const intensity = Math.min(1.5, 0.35 + this.zone * 0.25 + this.mods.difficulty + (mini ? 0 : 0.2));
+    const intensity = Math.min(1.5, 0.25 + this.zone * 0.2 + this.mods.difficulty);
     this.boss = new BossFight(
       { mini, name: mini ? this.theme.miniName : this.theme.bossName, shape: this.theme.bossShape, intensity },
       mix(this.seedNum, this.zone, pc.index, 7), floorY,
@@ -313,8 +318,17 @@ export class Run {
     const b = pl.body;
     const t = this.tuning;
     const { moveX, moveY } = this.controls(input);
-    const jumpPressed = input.jumpPressed;
-    const ev = stepBody(b, { moveX, moveY, jumpHeld: input.jump, jumpPressed, dashPressed: input.dashPressed }, t, this.track);
+    let jumpPressed = input.jumpPressed;
+    let dashPressed = input.dashPressed;
+    let dX = moveX, dY = moveY;
+    // Double-tap jump while airborne: dash straight up.
+    if (jumpPressed) {
+      if (!b.onGround && this.tick - this.lastJumpTap <= 14 && b.dashesLeft > 0) {
+        jumpPressed = false; dashPressed = true; dX = 0; dY = -1;
+        this.lastJumpTap = -999;
+      } else this.lastJumpTap = this.tick;
+    }
+    const ev = stepBody(b, { moveX: dashPressed && !input.dashPressed ? dX : moveX, moveY: dashPressed && !input.dashPressed ? dY : moveY, jumpHeld: input.jump, jumpPressed, dashPressed }, t, this.track);
     if (ev.jumped) this.events.push(ev.airJumped ? "airjump" : "jump");
     if (ev.airJumped) this.dust(b.x + b.w / 2, b.y + b.h, 5);
     if (ev.dashed) {

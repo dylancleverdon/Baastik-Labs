@@ -25,7 +25,7 @@ ever needs replacing, it asks first.
 
 ## Controls
 
-Keyboard: arrows/WASD move, Space/Z jump, X/J attack, C/Shift dash, Esc pause.
+Keyboard: arrows/WASD move, Space/Z jump (double-tap in the air to dash up), K/X attack, J/C/Shift dash, Esc pause.
 Gamepad: A jump, X/Y attack, B/RB dash, Start pause. Touch: on-screen buttons beside the game.
 
 See `CLAUDE.md` for building, architecture, the beta tools and the map builder.

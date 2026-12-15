@@ -7,9 +7,9 @@ const KEYS: Record<string, Action> = {
   ArrowRight: "right", KeyD: "right",
   ArrowUp: "up", KeyW: "up",
   ArrowDown: "down", KeyS: "down",
-  Space: "jump", KeyZ: "jump", KeyK: "jump",
-  KeyX: "attack", KeyJ: "attack",
-  KeyC: "dash", KeyL: "dash", ShiftLeft: "dash", ShiftRight: "dash",
+  Space: "jump", KeyZ: "jump",
+  KeyX: "attack", KeyK: "attack",
+  KeyC: "dash", KeyJ: "dash", ShiftLeft: "dash", ShiftRight: "dash",
 };
 
 /**

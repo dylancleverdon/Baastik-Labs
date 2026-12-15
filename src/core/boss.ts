@@ -63,12 +63,12 @@ export class BossFight {
   constructor(def: BossDef, seed: number, floorY: number) {
     this.def = def;
     this.rng = new Rng(seed);
-    const hpEach = def.mini ? 2 : 3;
+    const hpEach = 2;
     // Weak point heights are chosen so they are reachable: standing jump + slash reaches
     // ~80 px above the floor; the arena platforms add ~64 px.
     const spots = def.mini
       ? [[150, floorY - 70], [330, floorY - 70], [240, floorY - 125]]
-      : [[90, floorY - 60], [390, floorY - 60], [170, floorY - 120], [310, floorY - 120], [240, floorY - 165]];
+      : [[90, floorY - 55], [390, floorY - 55], [170, floorY - 100], [310, floorY - 100], [240, floorY - 135]];
     for (const [x, y] of spots) this.weakPoints.push({ x, y, r: 9, hp: hpEach, maxHp: hpEach, open: false, flash: 99 });
     this.patterns = def.mini ? ["aimed", "radial", "rain"] : ["radial", "aimed", "sweep", "wall", "rain"];
     this.pattern = this.patterns[0];

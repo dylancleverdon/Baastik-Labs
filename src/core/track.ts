@@ -43,7 +43,7 @@ export interface Piece {
 export const ZONE_LAYOUT: readonly ("chunk" | "mini" | "boss")[] = ["chunk", "chunk", "chunk", "chunk", "chunk", "boss"];
 
 export function zoneSpeed(zone: number, index: number, mods: ZoneMods): number {
-  return Math.min(150, 58 + zone * 14 + index * 3 + mods.speed);
+  return Math.min(165, 76 + zone * 14 + index * 3 + mods.speed);
 }
 
 export function zoneDifficulty(zone: number, index: number, mods: ZoneMods): number {
@@ -58,9 +58,9 @@ function arenaChunk(startHeight: number): Chunk {
   const plat = (from: number, to: number, row: number) => {
     for (let col = from; col <= to; col++) setChunkTile(c, ARENA_LEAD + col, row, Tile.OneWay);
   };
-  plat(4, 8, floorRow - 4);
-  plat(21, 25, floorRow - 4);
-  plat(12, 17, floorRow - 8);
+  plat(4, 8, floorRow - 3);
+  plat(21, 25, floorRow - 3);
+  plat(12, 17, floorRow - 6);
   c.endHeight = ARENA_FLOOR;
   return c;
 }

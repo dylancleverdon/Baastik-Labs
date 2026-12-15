@@ -139,10 +139,8 @@ function skywayChunk(seed: number, p: GenParams): Chunk {
   const d = Math.max(0, Math.min(1, p.difficulty));
   const c = makeChunk(p.width, p.startHeight);
   const clampH = (v: number) => Math.max(3, Math.min(MAX_H + 1, v));
-  const slab = (col: number, h: number, girder: boolean) => {
-    if (girder) setChunkTile(c, col, ROWS - h, Tile.OneWay);
-    else { setChunkTile(c, col, ROWS - h, Tile.Solid); setChunkTile(c, col, ROWS - h + 1, Tile.Solid); }
-  };
+  // Every sky platform is a thin girder, like the boss arena platforms.
+  const slab = (col: number, h: number, _girder: boolean) => setChunkTile(c, col, ROWS - h, Tile.OneWay);
   let h = p.startHeight;
   let col = 0;
   for (; col < EDGE; col++) slab(col, h, false);
@@ -169,7 +167,7 @@ function skywayChunk(seed: number, p: GenParams): Chunk {
 function easyChunk(p: GenParams): Chunk {
   const c = makeChunk(p.width, p.startHeight);
   for (let col = 0; col < p.width; col++) {
-    if (p.style === "skyway") { setChunkTile(c, col, ROWS - p.startHeight, Tile.Solid); setChunkTile(c, col, ROWS - p.startHeight + 1, Tile.Solid); }
+    if (p.style === "skyway") setChunkTile(c, col, ROWS - p.startHeight, Tile.OneWay);
     else setGround(c, col, p.startHeight);
   }
   c.endHeight = p.startHeight;

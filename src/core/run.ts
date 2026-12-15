@@ -318,7 +318,7 @@ export class Run {
     const mini = pc.boss === "mini";
     const intensity = Math.min(1.5, 0.25 + this.zone * 0.2 + this.mods.difficulty);
     this.boss = new BossFight(
-      { mini, name: mini ? this.theme.miniName : this.theme.bossName, shape: this.theme.bossShape, intensity },
+      { mini, name: mini ? this.theme.miniName : this.theme.bossName, shape: this.theme.bossShape, intensity, zone: this.zone },
       mix(this.seedNum, this.zone, pc.index, 7), floorY,
     );
     this.showMessage(this.boss.def.name, 120);
@@ -578,12 +578,14 @@ export class Run {
       e.t++;
       if (e.kind === "walker") {
         const nx = e.x + e.vx * DT;
-        const frontCol = Math.floor((e.vx < 0 ? nx : nx + e.w) / TILE);
+        // Turn a few px before the lip so the whole body stays on the roof.
+        const lead = e.vx < 0 ? nx - 4 : nx + e.w + 3;
+        const frontCol = Math.floor(lead / TILE);
         const footRow = Math.floor((e.y + e.h + 1) / TILE);
         const bodyRow = Math.floor((e.y + e.h - 1) / TILE);
-        const wall = this.track.tileAt(frontCol, bodyRow) === Tile.Solid;
-        const ground = this.track.tileAt(frontCol, footRow);
-        if (wall || (ground !== Tile.Solid && ground !== Tile.OneWay)) e.vx = -e.vx;
+        const wall = this.track.tileAt(Math.floor((e.vx < 0 ? nx : nx + e.w) / TILE), bodyRow) === Tile.Solid;
+        const isFloor = (c: number) => { const g = this.track.tileAt(c, footRow); return g === Tile.Solid || g === Tile.OneWay; };
+        if (wall || !isFloor(frontCol) || !isFloor(Math.floor((e.vx < 0 ? nx : nx + e.w - 1) / TILE))) e.vx = -e.vx;
         else e.x = nx;
       } else {
         e.y = e.baseY + Math.sin(e.t * 0.05) * 10;

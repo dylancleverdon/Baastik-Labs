@@ -31,7 +31,7 @@ export interface WeakPoint {
   flash: number;
 }
 
-type Pattern = "radial" | "aimed" | "rain" | "sweep" | "wall";
+type Pattern = "radial" | "aimed" | "rain" | "sweep" | "wall" | "spiral" | "fan" | "stalk";
 
 export interface BossDef {
   mini: boolean;
@@ -39,6 +39,8 @@ export interface BossDef {
   shape: Theme["bossShape"];
   /** 0..~1.5: bullet density and speed. */
   intensity: number;
+  /** Zone index (0 = stage 1); picks the arena layout, weak points and patterns. */
+  zone?: number;
 }
 
 export class BossFight {
@@ -63,14 +65,17 @@ export class BossFight {
   constructor(def: BossDef, seed: number, floorY: number) {
     this.def = def;
     this.rng = new Rng(seed);
-    const hpEach = 2;
+    const stage2 = !def.mini && def.zone === 1;
+    const hpEach = stage2 ? 3 : 2;
     // Weak point heights are chosen so they are reachable: standing jump + slash reaches
     // ~80 px above the floor; the arena platforms add ~64 px.
-    const spots = def.mini
+    const spots = stage2
+      ? [[70, floorY - 90], [410, floorY - 90], [60, floorY - 188], [420, floorY - 188], [240, floorY - 226]]
+      : def.mini
       ? [[150, floorY - 70], [330, floorY - 70], [240, floorY - 125]]
       : [[90, floorY - 55], [390, floorY - 55], [170, floorY - 100], [310, floorY - 100], [240, floorY - 135]];
     for (const [x, y] of spots) this.weakPoints.push({ x, y, r: 9, hp: hpEach, maxHp: hpEach, open: false, flash: 99 });
-    this.patterns = def.mini ? ["aimed", "radial", "rain"] : ["radial", "aimed", "sweep", "rain"];
+    this.patterns = stage2 ? ["spiral", "fan", "stalk"] : def.mini ? ["aimed", "radial", "rain"] : ["radial", "aimed", "sweep", "rain"];
     this.pattern = this.patterns[0];
     this.coreY = Math.min(40, floorY - 200);
   }
@@ -174,6 +179,37 @@ export class BossFight {
         if (t % Math.max(6, Math.round(14 - 6 * k)) === 0) {
           const x = this.rng.range(10, VIEW_W - 10);
           bullets.push({ x, y: -6, vx: 0, vy: spd * 1.1, r: 4, soft: true, warn: 30, life: 600 });
+        }
+        break;
+      }
+      case "spiral": {
+        // Three slow rotating arms.
+        if (t % 6 === 0) {
+          this.sweepAngle += 0.17;
+          for (let i = 0; i < 3; i++) shoot(this.coreX, this.coreY, this.sweepAngle + (i * Math.PI * 2) / 3, spd * 0.85);
+        }
+        break;
+      }
+      case "fan": {
+        // A downward fan from one side of the screen, with a gap that moves each volley.
+        if (t % Math.round(56 - 14 * Math.min(1, k)) === 0) {
+          const left = (t / 8) % 2 < 1;
+          const ox = left ? 20 : VIEW_W - 20;
+          const n = 9;
+          const gap = this.rng.int(1, n - 3);
+          for (let i = 0; i < n; i++) {
+            if (i === gap || i === gap + 1) continue;
+            const a = Math.PI / 2 + (left ? -1 : 1) * (0.15 + (i / (n - 1)) * 1.1);
+            shoot(ox, 0, a, spd, true, 20);
+          }
+        }
+        break;
+      }
+      case "stalk": {
+        // Single drops that follow you from above, with a warning ring.
+        if (t % Math.max(14, Math.round(26 - 8 * k)) === 0) {
+          const x = Math.max(10, Math.min(VIEW_W - 10, playerX + this.rng.range(-30, 30)));
+          bullets.push({ x, y: -6, vx: 0, vy: spd * 1.2, r: 4, soft: true, warn: 30, life: 600 });
         }
         break;
       }

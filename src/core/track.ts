@@ -50,7 +50,7 @@ export function zoneDifficulty(zone: number, index: number, mods: ZoneMods): num
   return Math.max(0, Math.min(1, 0.1 + zone * 0.18 + index * 0.03 + mods.difficulty));
 }
 
-function arenaChunk(startHeight: number): Chunk {
+function arenaChunk(startHeight: number, zone = 0): Chunk {
   const w = ARENA_LEAD + VIEW_COLS;
   const c = makeChunk(w, startHeight);
   for (let col = 0; col < w; col++) setGround(c, col, col < ARENA_LEAD - 1 ? startHeight : ARENA_FLOOR);
@@ -58,9 +58,20 @@ function arenaChunk(startHeight: number): Chunk {
   const plat = (from: number, to: number, row: number) => {
     for (let col = from; col <= to; col++) setChunkTile(c, ARENA_LEAD + col, row, Tile.OneWay);
   };
-  plat(4, 8, floorRow - 3);
-  plat(21, 25, floorRow - 3);
-  plat(12, 17, floorRow - 6);
+  if (zone === 1) {
+    // Stage 2: a zig-zag tower of girders that climbs far above normal rooftop height.
+    plat(2, 6, floorRow - 3);
+    plat(23, 27, floorRow - 3);
+    plat(9, 13, floorRow - 6);
+    plat(16, 20, floorRow - 6);
+    plat(3, 7, floorRow - 9);
+    plat(22, 26, floorRow - 9);
+    plat(10, 19, floorRow - 12);
+  } else {
+    plat(4, 8, floorRow - 3);
+    plat(21, 25, floorRow - 3);
+    plat(12, 17, floorRow - 6);
+  }
   c.endHeight = ARENA_FLOOR;
   return c;
 }
@@ -122,7 +133,7 @@ export class Track implements TileQuery {
         const built = buildChunk(mix(zoneSeed, index), { width: CHUNK_WIDTH, difficulty, scrollSpeed, startHeight, style: theme.style }, tuning);
         this.pieces.push({ kind: "chunk", startCol, chunk: built.chunk, zone, index, scrollSpeed, difficulty, built });
       } else {
-        const chunk = arenaChunk(startHeight);
+        const chunk = arenaChunk(startHeight, zone);
         this.pieces.push({
           kind: "arena", startCol, chunk, zone, index, scrollSpeed, difficulty, boss: kind,
           lockX: (startCol + ARENA_LEAD) * 16,

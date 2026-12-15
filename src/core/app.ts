@@ -10,7 +10,9 @@ import { createTuning, type Tuning } from "./tuning";
  */
 export type Screen = "title" | "run" | "pause" | "items" | "gameover" | "cleared";
 
-export const TITLE_ITEMS = ["class", "seed", "section", "start"] as const;
+export const TITLE_ITEMS = ["seed", "section", "start"] as const;
+/** Stages shown on the title screen (placeholders past the ones built). */
+export const STAGE_COUNT = 8;
 export const PAUSE_ITEMS = ["resume", "restart-section", "restart-run", "quit"] as const;
 export const GAMEOVER_ITEMS = ["retry", "new", "title"] as const;
 
@@ -69,10 +71,6 @@ export class App {
   private updateTitle(input: Input): void {
     this.nav(input, TITLE_ITEMS.length);
     const item = TITLE_ITEMS[this.menuIndex];
-    if (item === "class" && (input.menuLeft || input.menuRight || input.confirm)) {
-      this.cls = this.cls === "blade" ? "ranger" : "blade";
-      this.events.push("menu");
-    }
     if (item === "section") {
       const n = this.save.unlocked + 1;
       if (input.menuLeft) this.startZone = (this.startZone + n - 1) % n;

@@ -1,4 +1,4 @@
-import { App, GAMEOVER_ITEMS, PAUSE_ITEMS } from "../../core/app";
+import { App, GAMEOVER_ITEMS, PAUSE_ITEMS, STAGE_COUNT } from "../../core/app";
 import { BossFight } from "../../core/boss";
 import { DT, ROWS, TILE, VIEW_H, VIEW_W } from "../../core/constants";
 import { Rng } from "../../core/rng";
@@ -102,7 +102,10 @@ export class Renderer {
     return s;
   }
 
+  private best: number | undefined;
+
   draw(app: App, overlays: Overlays, dev: DevHud): void {
+    this.best = app.save.best;
     const ctx = this.ctx;
     ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     ctx.imageSmoothingEnabled = false;
@@ -998,6 +1001,10 @@ export class Renderer {
     ctx.font = "bold 10px monospace";
     ctx.textAlign = "right";
     this.shadowText(String(run.score).padStart(7, "0"), VIEW_W - 8, 18, "#fff");
+    if (this.best !== undefined) {
+      ctx.font = "8px monospace";
+      this.shadowText(`HI ${String(Math.max(this.best, run.score)).padStart(7, "0")}`, VIEW_W - 8, 40, "rgba(255,255,255,0.8)");
+    }
     ctx.font = "8px monospace";
     this.shadowText(`${run.theme.name}  Z${run.zone + 1}`, VIEW_W - 8, 29, run.theme.accent);
     ctx.textAlign = "left";
@@ -1079,33 +1086,47 @@ export class Renderer {
     ctx.textAlign = "center";
     ctx.font = "bold 44px monospace";
     this.glitchText("CONCRETE", VIEW_W / 2, 78, theme.accent, theme.accent2, t);
-    ctx.font = "9px monospace";
-    this.shadowText("A ROOFTOP ROGUELIKE RUNNER", VIEW_W / 2, 94, "#fff");
+    ctx.font = "bold 10px monospace";
+    this.shadowText(`HIGH SCORE  ${String(app.save.best).padStart(7, "0")}`, VIEW_W / 2, 96, "#fff");
 
-    const items = [
-      `CLASS   ◀ ${app.cls === "blade" ? "BLADE " : "RANGER"} ▶`,
-      `SEED    [${app.seedText ? app.seedText.padEnd(8, " ") : "RANDOM  "}]${app.menuIndex === 1 && Math.floor(t / 20) % 2 ? "_" : " "}`,
-      `START AT  ◀ SECTION ${Math.min(app.startZone, app.save.unlocked) + 1}${app.save.unlocked ? "" : " (BEAT A BOSS TO UNLOCK MORE)"} ▶`,
-      "START RUN",
-    ];
+    // Menu: seed, stage select (1-8; locked ones greyed with a padlock), start.
+    const unlocked = Math.min(STAGE_COUNT, app.save.unlocked + 1);
+    const stage = Math.min(app.startZone, app.save.unlocked);
+    const rows = [124, 146, 174];
     ctx.font = "bold 11px monospace";
-    items.forEach((s, i) => {
-      const y = 124 + i * 18;
-      const sel = app.menuIndex === i;
-      if (sel) {
-        ctx.fillStyle = "rgba(0,0,0,0.75)";
-        ctx.fillRect(VIEW_W / 2 - 110, y - 11, 220, 15);
-        ctx.fillStyle = theme.accent;
-        ctx.fillRect(VIEW_W / 2 - 110, y - 11, 2, 15);
-      }
-      this.shadowText(s, VIEW_W / 2, y, sel ? theme.accent : "#fff");
+    rows.forEach((y, i) => {
+      if (app.menuIndex !== i) return;
+      ctx.fillStyle = "rgba(0,0,0,0.75)";
+      ctx.fillRect(VIEW_W / 2 - 120, y - 11, 240, i === 1 ? 20 : 15);
+      ctx.fillStyle = theme.accent;
+      ctx.fillRect(VIEW_W / 2 - 120, y - 11, 2, i === 1 ? 20 : 15);
     });
+    const seedSel = app.menuIndex === 0;
+    this.shadowText(`SEED  [${app.seedText ? app.seedText.padEnd(8, " ") : "RANDOM  "}]${seedSel && Math.floor(t / 20) % 2 ? "_" : " "}`, VIEW_W / 2, rows[0], seedSel ? theme.accent : "#fff");
+    for (let i = 0; i < STAGE_COUNT; i++) {
+      const bx = VIEW_W / 2 - 94 + i * 24, by = rows[1] - 9;
+      const open = i < unlocked;
+      const cur = i === stage;
+      ctx.fillStyle = open ? (cur ? "#ffffff" : "rgba(255,255,255,0.35)") : "rgba(120,120,120,0.35)";
+      ctx.fillRect(bx, by, 18, 16);
+      if (open) {
+        ctx.fillStyle = cur ? "#000" : "#fff";
+        ctx.font = "bold 10px monospace";
+        ctx.fillText(String(i + 1), bx + 9, by + 12);
+      } else {
+        // Padlock.
+        ctx.strokeStyle = "rgba(60,60,60,0.9)"; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.arc(bx + 9, by + 7, 2.6, Math.PI, 0); ctx.stroke();
+        ctx.fillStyle = "rgba(60,60,60,0.9)";
+        ctx.fillRect(bx + 5.5, by + 7, 7, 6);
+      }
+    }
+    ctx.font = "bold 11px monospace";
+    this.shadowText("START RUN", VIEW_W / 2, rows[2], app.menuIndex === 2 ? theme.accent : "#fff");
     ctx.font = "8px monospace";
-    const hint = app.menuIndex === 0 ? (app.cls === "blade" ? "SLASH UP / FORWARD / DOWN. DOWN-SLASH TO POGO. HITS WEAK POINTS." : "SHOOT ARROWS IN 8 DIRECTIONS. HIT WEAK POINTS FROM RANGE.")
-      : app.menuIndex === 1 ? "TYPE A SEED TO REPLAY A RUN. ◀ ▶ CLEARS. EMPTY = RANDOM."
-      : app.menuIndex === 2 ? "SAVE POINTS: EVERY BOSS YOU BEAT LETS YOU START FROM THE NEXT SECTION."
-      : `BOTH CLASSES CAN STOMP ENEMIES.${app.save.best ? `  BEST ${app.save.best}` : ""}`;
-    this.shadowText(hint, VIEW_W / 2, 208, "rgba(255,255,255,0.85)");
+    const hint = app.menuIndex === 0 ? "TYPE A SEED TO REPLAY A RUN. ◀ ▶ CLEARS. EMPTY = RANDOM."
+      : app.menuIndex === 1 ? "PICK A STAGE: ◀ ▶" : "";
+    if (hint) this.shadowText(hint, VIEW_W / 2, 208, "rgba(255,255,255,0.85)");
     this.shadowText("MOVE ARROWS/WASD · JUMP SPACE/Z · ATTACK K/X · DASH J/SHIFT · 2× JUMP = UP-DASH · PAUSE ESC · DEV `", VIEW_W / 2, VIEW_H - 14, "rgba(255,255,255,0.75)");
   }
 

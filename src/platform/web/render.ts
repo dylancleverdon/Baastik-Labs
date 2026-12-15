@@ -1123,10 +1123,6 @@ export class Renderer {
     }
     ctx.font = "bold 11px monospace";
     this.shadowText("START RUN", VIEW_W / 2, rows[2], app.menuIndex === 2 ? theme.accent : "#fff");
-    ctx.font = "8px monospace";
-    const hint = app.menuIndex === 0 ? "TYPE A SEED TO REPLAY A RUN. ◀ ▶ CLEARS. EMPTY = RANDOM."
-      : app.menuIndex === 1 ? "PICK A STAGE: ◀ ▶" : "";
-    if (hint) this.shadowText(hint, VIEW_W / 2, 208, "rgba(255,255,255,0.85)");
     this.shadowText("MOVE ARROWS/WASD · JUMP SPACE/Z · ATTACK K/X · DASH J/SHIFT · 2× JUMP = UP-DASH · PAUSE ESC · DEV `", VIEW_W / 2, VIEW_H - 14, "rgba(255,255,255,0.75)");
   }
 

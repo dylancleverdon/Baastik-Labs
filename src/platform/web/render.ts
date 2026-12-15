@@ -1,4 +1,4 @@
-import { App, GAMEOVER_ITEMS, PAUSE_ITEMS, STAGE_COUNT } from "../../core/app";
+import { App, CONTROL_ITEMS, GAMEOVER_ITEMS, PAUSE_ITEMS, STAGE_COUNT } from "../../core/app";
 import { BossFight } from "../../core/boss";
 import { DT, ROWS, TILE, VIEW_H, VIEW_W } from "../../core/constants";
 import { Rng } from "../../core/rng";
@@ -109,7 +109,7 @@ export class Renderer {
     const ctx = this.ctx;
     ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     ctx.imageSmoothingEnabled = false;
-    if (app.screen === "title" || !app.run) {
+    if (app.screen === "title" || app.screen === "controls" || !app.run) {
       this.drawTitle(app);
     } else {
       this.drawRun(app.run, overlays, dev);
@@ -1092,7 +1092,8 @@ export class Renderer {
     // Menu: seed, stage select (1-8; locked ones greyed with a padlock), start.
     const unlocked = Math.min(STAGE_COUNT, app.save.unlocked + 1);
     const stage = Math.min(app.startZone, app.save.unlocked);
-    const rows = [124, 146, 174];
+    if (app.screen === "controls") return this.drawControls(app, t);
+    const rows = [124, 146, 174, 194];
     ctx.font = "bold 11px monospace";
     rows.forEach((y, i) => {
       if (app.menuIndex !== i) return;
@@ -1123,7 +1124,36 @@ export class Renderer {
     }
     ctx.font = "bold 11px monospace";
     this.shadowText("START RUN", VIEW_W / 2, rows[2], app.menuIndex === 2 ? theme.accent : "#fff");
-    this.shadowText("MOVE ARROWS/WASD · JUMP SPACE/Z · ATTACK K/X · DASH J/SHIFT · 2× JUMP = UP-DASH · PAUSE ESC · DEV `", VIEW_W / 2, VIEW_H - 14, "rgba(255,255,255,0.75)");
+    this.shadowText("CONTROLS", VIEW_W / 2, rows[3], app.menuIndex === 3 ? theme.accent : "#fff");
+  }
+
+  /** Key labels per action, supplied by the platform input each frame. */
+  keys: Record<string, string> = {};
+
+  private drawControls(app: App, t: number): void {
+    const ctx = this.ctx;
+    const accent = THEMES[0].accent;
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.fillRect(VIEW_W / 2 - 130, 104, 260, 160);
+    ctx.textAlign = "left";
+    ctx.font = "bold 10px monospace";
+    const names: Record<string, string> = { left: "MOVE LEFT", right: "MOVE RIGHT", up: "UP / AIM UP", down: "DOWN / FAST-FALL", jump: "JUMP", attack: "ATTACK", dash: "DASH", reset: "RESET TO DEFAULTS", back: "BACK" };
+    CONTROL_ITEMS.forEach((item, i) => {
+      const y = 118 + i * 14;
+      const sel = app.menuIndex === i;
+      if (sel) { ctx.fillStyle = "#fff"; ctx.fillRect(VIEW_W / 2 - 126, y - 9, 2, 12); }
+      const col = sel ? accent : "#fff";
+      this.shadowText(names[item], VIEW_W / 2 - 118, y, col);
+      if (item in this.keys) {
+        const waiting = app.rebinding === item;
+        ctx.textAlign = "right";
+        this.shadowText(waiting ? (Math.floor(t / 15) % 2 ? "PRESS A KEY" : "") : this.keys[item], VIEW_W / 2 + 122, y, col);
+        ctx.textAlign = "left";
+      }
+    });
+    ctx.textAlign = "center";
+    ctx.font = "8px monospace";
+    this.shadowText("DOUBLE-TAP JUMP IN THE AIR = UP-DASH · ESC PAUSE / CANCEL · ` DEV", VIEW_W / 2, VIEW_H - 4, "rgba(255,255,255,0.6)");
   }
 
   private drawMenu(title: string, items: string[], index: number, run: Run): void {

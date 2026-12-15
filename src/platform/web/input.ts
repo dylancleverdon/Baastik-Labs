@@ -2,7 +2,8 @@ import { emptyInput, type Input } from "../../core/input";
 
 export type Action = "left" | "right" | "up" | "down" | "jump" | "attack" | "dash";
 
-const KEYS: Record<string, Action> = {
+export const ACTIONS: Action[] = ["left", "right", "up", "down", "jump", "attack", "dash"];
+export const DEFAULT_KEYS: Record<string, Action> = {
   ArrowLeft: "left", KeyA: "left",
   ArrowRight: "right", KeyD: "right",
   ArrowUp: "up", KeyW: "up",
@@ -11,6 +12,21 @@ const KEYS: Record<string, Action> = {
   KeyX: "attack", KeyK: "attack",
   KeyC: "dash", KeyJ: "dash", ShiftLeft: "dash", ShiftRight: "dash",
 };
+const STORE = "concrete.keys";
+function loadKeys(): Record<string, Action> {
+  try { const k = JSON.parse(localStorage.getItem(STORE) || "null"); if (k && typeof k === "object") return k; } catch { /* default */ }
+  return { ...DEFAULT_KEYS };
+}
+let KEYS: Record<string, Action> = loadKeys();
+
+/** Short label for a key code ("KeyJ" -> "J", "ArrowLeft" -> "←"). */
+export function keyLabel(code: string): string {
+  const arrows: Record<string, string> = { ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓" };
+  if (arrows[code]) return arrows[code];
+  if (code.startsWith("Key")) return code.slice(3);
+  if (code.startsWith("Digit")) return code.slice(5);
+  return code.replace(/(Left|Right)$/, "").toUpperCase();
+}
 
 /**
  * Keyboard + gamepad. Presses are latched between ticks so a tap shorter than a tick still
@@ -25,10 +41,45 @@ export class WebInput {
   private padAxisPrev = { x: 0, y: 0 };
   /** Set when a text field in the dev panel has focus, so typing there doesn't play the game. */
   suspended = false;
+  /** When set, the next key press is bound to this action instead of being played. */
+  private capture: ((code: string | null) => void) | null = null;
+
+  /** Bind the next key pressed to `action` (Escape cancels). */
+  rebind(action: Action, done: () => void): void {
+    this.capture = (code) => {
+      if (code) {
+        for (const k of Object.keys(KEYS)) if (KEYS[k] === action || k === code) delete KEYS[k];
+        KEYS[code] = action;
+        localStorage.setItem(STORE, JSON.stringify(KEYS));
+      }
+      this.held.clear();
+      done();
+    };
+  }
+
+  resetKeys(): void {
+    KEYS = { ...DEFAULT_KEYS };
+    localStorage.removeItem(STORE);
+  }
+
+  /** Key labels per action, for the controls screen. */
+  bindings(): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const a of ACTIONS) out[a] = Object.keys(KEYS).filter((k) => KEYS[k] === a).map(keyLabel).filter((v, i, l) => l.indexOf(v) === i).join(" / ") || "—";
+    return out;
+  }
 
   constructor(target: Window) {
     target.addEventListener("keydown", (e) => {
       if (this.suspended) return;
+      if (this.capture) {
+        e.preventDefault();
+        if (e.repeat) return;
+        const cb = this.capture;
+        this.capture = null;
+        cb(e.code === "Escape" ? null : e.code);
+        return;
+      }
       const a = KEYS[e.code];
       if (a) {
         if (!e.repeat) this.pressed.add(a);

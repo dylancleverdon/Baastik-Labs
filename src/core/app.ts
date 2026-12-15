@@ -8,9 +8,11 @@ import { createTuning, type Tuning } from "./tuning";
  * Screen flow: title -> run -> (item pick after each boss) -> pause / game over. Platform-agnostic:
  * a platform feeds Input each tick and draws whatever state this exposes.
  */
-export type Screen = "title" | "run" | "pause" | "items" | "gameover" | "cleared";
+export type Screen = "title" | "run" | "pause" | "items" | "gameover" | "cleared" | "controls";
 
-export const TITLE_ITEMS = ["seed", "section", "start"] as const;
+export const TITLE_ITEMS = ["seed", "section", "start", "controls"] as const;
+/** Rows of the controls screen: rebindable actions, then reset and back. */
+export const CONTROL_ITEMS = ["left", "right", "up", "down", "jump", "attack", "dash", "reset", "back"] as const;
 /** Stages shown on the title screen (placeholders past the ones built). */
 export const STAGE_COUNT = 8;
 export const PAUSE_ITEMS = ["resume", "restart-section", "restart-run", "quit"] as const;
@@ -38,6 +40,8 @@ export class App {
   onSave: (s: SaveData) => void = () => {};
   library?: ChunkLibrary;
   tick = 0;
+  /** Action waiting for a new key on the controls screen (the platform captures the key and clears it). */
+  rebinding: string | null = null;
   /** Sounds for the platform this tick. */
   events: string[] = [];
   /** Supplies fresh entropy for random seeds (platform-provided; core stays deterministic). */
@@ -51,6 +55,7 @@ export class App {
       case "run": return this.updateRun(input);
       case "pause": return this.updatePause(input);
       case "items": return this.updateItems(input);
+      case "controls": return this.updateControls(input);
       case "gameover":
       case "cleared": return this.updateGameOver(input);
     }
@@ -85,6 +90,19 @@ export class App {
       return;
     }
     if (item === "start" && (input.confirm || input.jumpPressed)) this.startRun();
+    if (item === "controls" && input.confirm) { this.screen = "controls"; this.menuIndex = 0; this.events.push("menu"); }
+  }
+
+  private updateControls(input: Input): void {
+    if (this.rebinding) return; // the platform is waiting for a key
+    if (input.back || input.pause) { this.screen = "title"; this.menuIndex = TITLE_ITEMS.indexOf("controls"); return; }
+    this.nav(input, CONTROL_ITEMS.length);
+    if (!input.confirm) return;
+    const item = CONTROL_ITEMS[this.menuIndex];
+    this.events.push("menu");
+    if (item === "back") { this.screen = "title"; this.menuIndex = TITLE_ITEMS.indexOf("controls"); }
+    else if (item === "reset") this.events.push("rebind:reset");
+    else { this.rebinding = item; this.events.push(`rebind:${item}`); }
   }
 
   private updateRun(input: Input): void {

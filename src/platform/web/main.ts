@@ -6,7 +6,7 @@ import type { Run } from "../../core/run";
 import { WebAudio } from "./audio";
 import { DevPanel } from "./devpanel";
 import { Editor } from "./editor";
-import { WebInput } from "./input";
+import { WebInput, type Action } from "./input";
 import { Renderer } from "./render";
 import { installTouchControls, isTouchDevice } from "./touch";
 
@@ -71,7 +71,11 @@ function tick(): void {
     dev.onNewRun();
   }
   dev.collect();
-  for (const e of app.events) audio.sfx(e);
+  for (const e of app.events) {
+    audio.sfx(e);
+    if (e === "rebind:reset") input.resetKeys();
+    else if (e.startsWith("rebind:")) input.rebind(e.slice(7) as Action, () => (app.rebinding = null));
+  }
 }
 
 function frame(now: number): void {
@@ -93,6 +97,7 @@ function frame(now: number): void {
   }
   audio.music(musicFor());
   renderer.charStyle = dev.charStyle;
+  renderer.keys = input.bindings();
   renderer.draw(app, dev.enabled ? dev.overlays : { route: false, hitboxes: false, chunkInfo: false }, { on: dev.enabled, timeScale: dev.timeScale, paused: dev.paused, replaying: !!dev.replay, fps });
   requestAnimationFrame(frame);
 }

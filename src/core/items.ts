@@ -18,7 +18,6 @@ export const ITEMS: readonly ItemDef[] = [
   { id: "spring", name: "SPRING HEELS", desc: "+1 jump in mid-air.", max: 2 },
   { id: "thrusters", name: "TWIN THRUSTERS", desc: "+1 dash before you land.", max: 2 },
   { id: "plate", name: "ARMOR PLATE", desc: "+1 max health, and heal 1.", max: 3 },
-  { id: "aegis", name: "AEGIS CHIP", desc: "Blocks one hit. Recharges every chunk.", max: 1 },
   { id: "edge", name: "MONO EDGE", desc: "Blade: longer reach. Ranger: arrows pierce.", max: 1 },
   { id: "glide", name: "GLIDE COAT", desc: "Hold jump while falling to glide.", max: 1 },
 ];

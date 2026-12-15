@@ -99,15 +99,6 @@ describe("items", () => {
     };
     expect(fall(true)).toBeLessThan(fall(false) * 0.5);
   });
-  it("aegis blocks one hit", () => {
-    const run = new Run({ seed: "AEGIS", cls: "blade" }, tuning);
-    run.addItem("aegis");
-    run.hurt(false, "test");
-    expect(run.player.hp).toBe(3);
-    run.player.invuln = 0;
-    run.hurt(false, "test");
-    expect(run.player.hp).toBe(2);
-  });
   it("armor plate raises max health", () => {
     const run = new Run({ seed: "PLATE", cls: "blade" }, tuning);
     run.addItem("plate");

@@ -679,6 +679,9 @@ export class Run {
         this.showMessage("CLEAR", 60);
       } else {
         // Beating a section's boss unlocks starting at the next section (a save point).
+        // Beating a boss adds a health dot and refills health.
+        this.player.maxHp++;
+        this.player.hp = this.player.maxHp;
         this.unlocked = Math.max(this.unlocked, this.zone + 1);
         this.events.push(`unlock:${this.zone + 1}`);
         if (this.zone + 1 >= this.zoneLimit) {

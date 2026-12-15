@@ -27,11 +27,15 @@ export interface WeakPoint {
   hp: number;
   maxHp: number;
   open: boolean;
+  /** Moving weak points slide this far either side of baseX (px). */
+  sway: number;
+  baseX: number;
+  phase: number;
   /** Ticks since last hit (for the flash). */
   flash: number;
 }
 
-type Pattern = "radial" | "aimed" | "rain" | "sweep" | "wall" | "spiral" | "fan" | "stalk";
+type Pattern = "radial" | "aimed" | "rain" | "sweep" | "wall" | "spiral" | "fan" | "stalk" | "cross" | "gapring" | "spray";
 
 export interface BossDef {
   mini: boolean;
@@ -41,6 +45,8 @@ export interface BossDef {
   intensity: number;
   /** Zone index (0 = stage 1); picks the arena layout, weak points and patterns. */
   zone?: number;
+  /** Weak point spots from the arena: [x, y, sway]. */
+  spots?: [number, number, number][];
 }
 
 export class BossFight {
@@ -52,6 +58,8 @@ export class BossFight {
   coreY = 70;
   /** World y of the top of the screen (negative when the camera has risen). */
   viewTop = 0;
+  /** World y of the arena's highest platform (negative for tall arenas). */
+  towerTop = 0;
   pattern: Pattern = "radial";
   patternTick = 0;
   openTimer = 0;
@@ -67,17 +75,20 @@ export class BossFight {
   constructor(def: BossDef, seed: number, floorY: number) {
     this.def = def;
     this.rng = new Rng(seed);
-    const stage2 = !def.mini && def.zone === 1;
-    const hpEach = stage2 ? 3 : 2;
-    // Weak point heights are chosen so they are reachable: standing jump + slash reaches
-    // ~80 px above the floor; the arena platforms add ~64 px.
-    const spots = stage2
-      ? [[70, floorY - 90], [410, floorY - 90], [240, floorY - 230], [60, floorY - 276], [420, floorY - 276], [100, floorY - 374]]
-      : def.mini
-      ? [[150, floorY - 70], [330, floorY - 70], [240, floorY - 125]]
-      : [[90, floorY - 55], [390, floorY - 55], [170, floorY - 100], [310, floorY - 100], [240, floorY - 135]];
-    for (const [x, y] of spots) this.weakPoints.push({ x, y, r: 9, hp: hpEach, maxHp: hpEach, open: false, flash: 99 });
-    this.patterns = stage2 ? ["spiral", "fan", "stalk"] : def.mini ? ["aimed", "radial", "rain"] : ["radial", "aimed", "sweep", "rain"];
+    const z = def.mini ? 0 : def.zone ?? 0;
+    // Each boss is tougher: stronger weak points (and more of them, from the arena).
+    const hpEach = def.mini ? 2 : [2, 3, 4, 4, 5][Math.min(z, 4)];
+    const spots: [number, number, number][] = def.mini
+      ? [[150, floorY - 70, 0], [330, floorY - 70, 0], [240, floorY - 125, 0]]
+      : def.spots ?? [[90, floorY - 55, 0], [390, floorY - 55, 0], [170, floorY - 100, 0], [310, floorY - 100, 0], [240, floorY - 135, 0]];
+    spots.forEach(([x, y, sway], i) => this.weakPoints.push({ x, y, r: 9, hp: hpEach, maxHp: hpEach, open: false, flash: 99, sway, baseX: x, phase: i * 1.7 }));
+    this.patterns = def.mini ? ["aimed", "radial", "rain"] : ([
+      ["radial", "aimed", "sweep", "rain"],
+      ["spiral", "fan", "stalk"],
+      ["cross", "gapring", "spray"],
+      ["cross", "fan", "gapring", "stalk"],
+      ["gapring", "spiral", "spray", "cross", "stalk"],
+    ] as Pattern[][])[Math.min(z, 4)];
     this.pattern = this.patterns[0];
     this.coreY = Math.min(40, floorY - 200);
   }
@@ -147,10 +158,11 @@ export class BossFight {
     if (this.patternTick < 30) return; // breather between patterns
 
     const t = this.patternTick;
+    for (const w of this.weakPoints) if (w.sway) w.x = w.baseX + Math.sin(this.tick * 0.025 + w.phase) * w.sway;
     const vt = this.viewTop, cy = this.coreY + vt;
     const spd = 70 + 45 * k;
     const shoot = (x: number, y: number, ang: number, s: number, soft = true, warn = 0) =>
-      bullets.push({ x, y, vx: Math.cos(ang) * s, vy: Math.sin(ang) * s, r: 4, soft, warn, life: 600 });
+      bullets.push({ x, y, vx: Math.cos(ang) * s, vy: Math.sin(ang) * s, r: 3, soft, warn, life: 600 });
 
     switch (this.pattern) {
       case "radial": {
@@ -181,7 +193,7 @@ export class BossFight {
       case "rain": {
         if (t % Math.max(6, Math.round(14 - 6 * k)) === 0) {
           const x = this.rng.range(10, VIEW_W - 10);
-          bullets.push({ x, y: vt - 6, vx: 0, vy: spd * 1.1, r: 4, soft: true, warn: 30, life: 600 });
+          bullets.push({ x, y: vt - 6, vx: 0, vy: spd * 1.1, r: 3, soft: true, warn: 30, life: 600 });
         }
         break;
       }
@@ -212,8 +224,35 @@ export class BossFight {
         // Single drops that follow you from above, with a warning ring.
         if (t % Math.max(14, Math.round(26 - 8 * k)) === 0) {
           const x = Math.max(10, Math.min(VIEW_W - 10, playerX + this.rng.range(-30, 30)));
-          bullets.push({ x, y: vt - 6, vx: 0, vy: spd * 1.2, r: 4, soft: true, warn: 30, life: 600 });
+          bullets.push({ x, y: vt - 6, vx: 0, vy: spd * 1.2, r: 3, soft: true, warn: 30, life: 600 });
         }
+        break;
+      }
+      case "cross": {
+        // A rotating cross of four streams.
+        if (t % 5 === 0) {
+          this.sweepAngle += 0.09;
+          for (let i = 0; i < 4; i++) shoot(this.coreX, cy, this.sweepAngle + (i * Math.PI) / 2, spd * 0.9);
+        }
+        break;
+      }
+      case "gapring": {
+        // A full ring with a gap aimed at you: get into the gap.
+        if (t % Math.round(64 - 16 * Math.min(1, k)) === 0) {
+          const n = 26;
+          const aim = Math.atan2(playerY - cy, playerX - this.coreX);
+          for (let i = 0; i < n; i++) {
+            const a = aim + (i / n) * Math.PI * 2;
+            const d = Math.abs(((a - aim + Math.PI) % (Math.PI * 2)) - Math.PI);
+            if (d < 0.38) continue;
+            shoot(this.coreX, cy, a, spd * 0.8);
+          }
+        }
+        break;
+      }
+      case "spray": {
+        // A shower of single bullets thrown downward at random angles and speeds.
+        if (t % 4 === 0) shoot(this.coreX, cy, this.rng.range(0.35, Math.PI - 0.35), spd * this.rng.range(0.6, 1.1));
         break;
       }
       case "wall": {
@@ -226,7 +265,7 @@ export class BossFight {
             const rel = floor - y;
             const inGap = rel > 8 + gap * 40 && rel < 8 + gap * 40 + 38;
             if (inGap) continue;
-            bullets.push({ x: fromLeft ? -6 : VIEW_W + 6, y, vx: (fromLeft ? 1 : -1) * spd * 0.9, vy: 0, r: 4, soft: false, warn: 40, life: 900 });
+            bullets.push({ x: fromLeft ? -6 : VIEW_W + 6, y, vx: (fromLeft ? 1 : -1) * spd * 0.9, vy: 0, r: 3, soft: false, warn: 40, life: 900 });
           }
         }
         break;

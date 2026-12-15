@@ -26,6 +26,10 @@ export interface Chunk {
   enemies: EnemySpawn[];
   /** Tiles above the top of the screen (negative rows), keyed "col,row". Tall boss arenas only. */
   sky?: Record<string, number>;
+  /** Tall arenas: the highest platform row (negative = above the screen). */
+  skyTop?: number;
+  /** Boss arenas: weak point spots in arena screen x / world y, with sway (moving) in px. */
+  bossSpots?: [number, number, number][];
 }
 
 /** Anything the physics can collide with. Coordinates are world tile columns/rows. */

@@ -18,7 +18,7 @@ app.entropy = () => (crypto.getRandomValues(new Uint32Array(1))[0] ^ Date.now())
 const SAVE_KEY = "concrete.save";
 try {
   const s = JSON.parse(localStorage.getItem(SAVE_KEY) ?? "null") as SaveData | null;
-  if (s && typeof s.unlocked === "number") app.save = { unlocked: s.unlocked, best: s.best ?? 0 };
+  if (s && typeof s.unlocked === "number") app.save = { unlocked: s.unlocked, best: s.best ?? 0, difficulty: s.difficulty === "easy" ? "easy" : "hard" };
 } catch { /* fresh save */ }
 app.onSave = (s) => {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch { /* not persisted */ }

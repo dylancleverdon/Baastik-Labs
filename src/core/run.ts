@@ -290,7 +290,8 @@ export class Run {
 
   private updateCamera(): void {
     const tall = this.mode === "arena" && !!this.bossPiece?.chunk.sky && !this.pendingSpawn;
-    const yTarget = tall ? Math.max(-170, Math.min(0, this.player.body.y - 110)) : 0;
+    const top = this.bossPiece?.chunk.skyTop ?? 0;
+    const yTarget = tall ? Math.max(Math.min(0, top * TILE - 60), Math.min(0, this.player.body.y - 110)) : 0;
     this.camY += (yTarget - this.camY) * 0.08;
     if (Math.abs(this.camY) < 0.05) this.camY = 0;
     if (this.boss) this.boss.viewTop = this.camY;
@@ -330,9 +331,10 @@ export class Run {
     const mini = pc.boss === "mini";
     const intensity = Math.min(1.5, 0.25 + this.zone * 0.2 + this.mods.difficulty);
     this.boss = new BossFight(
-      { mini, name: mini ? this.theme.miniName : this.theme.bossName, shape: this.theme.bossShape, intensity, zone: this.zone },
+      { mini, name: mini ? this.theme.miniName : this.theme.bossName, shape: this.theme.bossShape, intensity, zone: this.zone, spots: pc.chunk.bossSpots },
       mix(this.seedNum, this.zone, pc.index, 7), floorY,
     );
+    this.boss.towerTop = (pc.chunk.skyTop ?? 0) * TILE;
     this.showMessage(this.boss.def.name, 120);
     this.events.push(mini ? "miniboss" : "boss");
   }
@@ -419,7 +421,8 @@ export class Run {
       this.hurt(true, "fell");
       return;
     }
-    if (b.y < (this.bossPiece?.chunk.sky && this.mode === "arena" ? -260 : -40)) b.y = this.bossPiece?.chunk.sky && this.mode === "arena" ? -260 : -40;
+    const ceil = this.bossPiece?.chunk.sky && this.mode === "arena" ? (this.bossPiece.chunk.skyTop ?? 0) * TILE - 120 : -40;
+    if (b.y < ceil) b.y = ceil;
     if (touchesSpikes(b, this.track)) this.hurt(false, "spikes");
 
     // Aim: up/down override, otherwise facing.
@@ -628,7 +631,7 @@ export class Run {
         if (e.fireCd <= 0 && e.x < this.camX + VIEW_W - 10 && e.x > this.camX + 10) {
           e.fireCd = 160;
           const a = Math.atan2(b.y + 7 - e.y, b.x + 5 - e.x);
-          this.bullets.push({ x: e.x + 6, y: e.y + 5, vx: Math.cos(a) * 85, vy: Math.sin(a) * 85, r: 3, soft: true, warn: 0, life: 300 });
+          this.bullets.push({ x: e.x + 6, y: e.y + 5, vx: Math.cos(a) * 85, vy: Math.sin(a) * 85, r: 2.25, soft: true, warn: 0, life: 300 });
           this.events.push("enemyshot");
         }
       }

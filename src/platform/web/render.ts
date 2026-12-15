@@ -339,7 +339,10 @@ export class Renderer {
     const edge = mixColor(theme.accent2, theme.haze, 0.3, 0.9);
     const breathe = Math.sin(t * 0.03) * 3;
     ctx.save();
-    ctx.translate(shakeX, rise + fall + breathe);
+    // The final boss is a tower in the world: it scrolls with the camera, so you only see
+    // all of him (and his weak points) once you climb to the top.
+    const towering = boss.def.shape === "titan" && boss.towerTop < 0;
+    ctx.translate(shakeX, rise + fall + breathe - (towering ? this.camY : 0));
     if (boss.def.mini) {
       ctx.translate(VIEW_W / 2, 0);
       ctx.scale(0.72, 0.72);
@@ -406,6 +409,19 @@ export class Renderer {
         break;
       }
       case "titan": {
+        if (towering) {
+          // His body stretches from the street up past the top of the climb.
+          const top = boss.towerTop - 40;
+          ctx.moveTo(150, 270); ctx.lineTo(175, top + 60); ctx.lineTo(305, top + 60); ctx.lineTo(330, 270); ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          ctx.beginPath();
+          ctx.rect(200, top, 80, 64);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = mixColor(theme.accent2, "#000000", 0.2, 0.3);
+          for (let y = top + 90; y < 250; y += 46) ctx.fillRect(190, y, 100, 6);
+          ctx.fillStyle = body;
+          ctx.beginPath();
+        }
         ctx.moveTo(130, 260); ctx.lineTo(150, 90); ctx.lineTo(90, 60); ctx.lineTo(390, 60); ctx.lineTo(330, 90); ctx.lineTo(350, 260); ctx.closePath();
         ctx.fill(); ctx.stroke();
         ctx.beginPath();
@@ -1107,7 +1123,7 @@ export class Renderer {
     const unlocked = Math.min(STAGE_COUNT, app.save.unlocked + 1);
     const stage = Math.min(app.startZone, app.save.unlocked);
     if (app.screen === "controls") return this.drawControls(app, t);
-    const rows = [124, 146, 174, 194];
+    const rows = [122, 144, 166, 188, 206];
     ctx.font = "bold 11px monospace";
     rows.forEach((y, i) => {
       if (app.menuIndex !== i) return;
@@ -1137,8 +1153,10 @@ export class Renderer {
       }
     }
     ctx.font = "bold 11px monospace";
-    this.shadowText("START RUN", VIEW_W / 2, rows[2], app.menuIndex === 2 ? theme.accent : "#fff");
-    this.shadowText("CONTROLS", VIEW_W / 2, rows[3], app.menuIndex === 3 ? theme.accent : "#fff");
+    const easy = app.save.difficulty === "easy";
+    this.shadowText(`DIFFICULTY  ${easy ? "< EASY >" : "< HARD >"}`, VIEW_W / 2, rows[2], app.menuIndex === 2 ? theme.accent : "#fff");
+    this.shadowText("START RUN", VIEW_W / 2, rows[3], app.menuIndex === 3 ? theme.accent : "#fff");
+    this.shadowText("CONTROLS", VIEW_W / 2, rows[4], app.menuIndex === 4 ? theme.accent : "#fff");
   }
 
   /** Key labels per action, supplied by the platform input each frame. */

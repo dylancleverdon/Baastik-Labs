@@ -10,7 +10,7 @@ import { createTuning, type Tuning } from "./tuning";
  */
 export type Screen = "title" | "run" | "pause" | "items" | "gameover" | "cleared" | "controls";
 
-export const TITLE_ITEMS = ["seed", "section", "start", "controls"] as const;
+export const TITLE_ITEMS = ["seed", "section", "difficulty", "start", "controls"] as const;
 /** Rows of the controls screen: rebindable actions, then reset and back. */
 export const CONTROL_ITEMS = ["left", "right", "up", "down", "jump", "attack", "dash", "reset", "back"] as const;
 /** Stages shown on the title screen (placeholders past the ones built). */
@@ -23,6 +23,8 @@ export interface SaveData {
   /** Highest section you may start from (0 = only the first). Unlocked by beating bosses. */
   unlocked: number;
   best: number;
+  /** Easy: run speed 150. Hard (default): 190. */
+  difficulty?: "easy" | "hard";
 }
 
 export class App {
@@ -63,6 +65,7 @@ export class App {
 
   startRun(seed?: string, choices?: Choice[], startZone = this.startZone): void {
     const s = normalizeSeed(seed ?? this.seedText) || seedCodeFrom(this.entropy());
+    this.tuning.runSpeed = this.save.difficulty === "easy" ? 150 : 190;
     this.run = new Run({ seed: s, cls: this.cls, choices, startZone: Math.min(startZone, this.save.unlocked), library: this.library }, this.tuning);
     this.screen = "run";
     this.events.push("start");
@@ -79,14 +82,20 @@ export class App {
     if (item === "section") {
       const n = this.save.unlocked + 1;
       if (input.menuLeft) this.startZone = (this.startZone + n - 1) % n;
-      if (input.menuRight || input.confirm) this.startZone = (this.startZone + 1) % n;
-      if (input.menuLeft || input.menuRight || input.confirm) this.events.push("menu");
+      if (input.menuRight) this.startZone = (this.startZone + 1) % n;
+      if (input.menuLeft || input.menuRight) this.events.push("menu");
+      if (input.confirm) return this.startRun();
+    }
+    if (item === "difficulty" && (input.menuLeft || input.menuRight || input.confirm)) {
+      this.save = { ...this.save, difficulty: this.save.difficulty === "easy" ? "hard" : "easy" };
+      this.onSave(this.save);
+      this.events.push("menu");
     }
     if (item === "seed") {
       if (input.text) this.seedText = normalizeSeed(this.seedText + input.text);
       if (input.backspace) this.seedText = this.seedText.slice(0, -1);
       if (input.menuLeft || input.menuRight) this.seedText = "";
-      if (input.confirm) this.menuIndex = TITLE_ITEMS.indexOf("start");
+      if (input.confirm) this.startRun();
       return;
     }
     if (item === "start" && (input.confirm || input.jumpPressed)) this.startRun();

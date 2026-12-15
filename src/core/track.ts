@@ -1,4 +1,4 @@
-import { ROWS, VIEW_COLS } from "./constants";
+import { ROWS, TILE, VIEW_COLS } from "./constants";
 import { buildChunk, type BuiltChunk } from "./generator";
 import { chunkFromLibrary, type ChunkLibrary, type LibraryChunk } from "./library";
 import { mix, Rng } from "./rng";
@@ -40,10 +40,12 @@ export interface Piece {
  * The zone's running order. For now: dawn chunks straight into the boss. Mini-boss arenas
  * ("mini") are supported and can be put back in here.
  */
-export const ZONE_LAYOUT: readonly ("chunk" | "mini" | "boss")[] = ["chunk", "chunk", "chunk", "chunk", "chunk", "boss"];
+export const ZONE_LAYOUT: readonly ("chunk" | "mini" | "boss")[] = ["chunk", "chunk", "chunk", "chunk", "chunk", "chunk", "chunk", "chunk", "chunk", "chunk", "boss"];
 
-export function zoneSpeed(zone: number, index: number, mods: ZoneMods): number {
-  return Math.min(165, 76 + zone * 14 + index * 3 + mods.speed);
+/** The ninja's pace. `pace` scales it with your run speed (difficulty), relative to 150. */
+export function zoneSpeed(zone: number, index: number, mods: ZoneMods, pace = 1): number {
+  // Capped at 80% of your run speed so a clean run always gains ground on him.
+  return Math.min(120, 76 + zone * 14 + index * 1.5 + mods.speed) * pace;
 }
 
 export function zoneDifficulty(zone: number, index: number, mods: ZoneMods): number {
@@ -58,30 +60,56 @@ function arenaChunk(startHeight: number, zone = 0): Chunk {
   const plat = (from: number, to: number, row: number) => {
     for (let col = from; col <= to; col++) setChunkTile(c, ARENA_LEAD + col, row, Tile.OneWay);
   };
-  if (zone === 1) {
-    // Stage 2: a zig-zag tower of girders that climbs far above normal rooftop height.
-    plat(2, 6, floorRow - 3);
-    plat(23, 27, floorRow - 3);
-    plat(9, 13, floorRow - 6);
-    plat(16, 20, floorRow - 6);
-    plat(3, 7, floorRow - 9);
-    plat(22, 26, floorRow - 9);
-    plat(10, 19, floorRow - 12);
-    // Above the screen: the camera rises as you climb.
-    const sky: Record<string, number> = (c.sky = {});
-    const skyPlat = (from: number, to: number, row: number) => {
-      for (let col = from; col <= to; col++) sky[`${ARENA_LEAD + col},${row}`] = Tile.OneWay;
-    };
-    skyPlat(2, 6, 0);
-    skyPlat(23, 27, 0);
-    skyPlat(11, 18, -3);
-    skyPlat(4, 8, -6);
-    skyPlat(21, 25, -6);
-  } else {
+  const floorY = floorRow * TILE;
+  if (zone === 0) {
     plat(4, 8, floorRow - 3);
     plat(21, 25, floorRow - 3);
     plat(12, 17, floorRow - 6);
+    c.bossSpots = [[90, floorY - 55, 0], [390, floorY - 55, 0], [170, floorY - 100, 0], [310, floorY - 100, 0], [240, floorY - 135, 0]];
+    c.endHeight = ARENA_FLOOR;
+    return c;
   }
+  // Bosses 2+: a climb that rises above the screen (the camera follows you up). Each boss
+  // gets its own architecture and climbs higher than the last; the final one is a full tower.
+  const sky: Record<string, number> = (c.sky = {});
+  const put = (from: number, to: number, row: number) => {
+    for (let col = Math.max(0, from); col <= Math.min(VIEW_COLS - 1, to); col++) {
+      if (row >= 0) setChunkTile(c, ARENA_LEAD + col, row, Tile.OneWay);
+      else sky[`${ARENA_LEAD + col},${row}`] = Tile.OneWay;
+    }
+  };
+  const levels = [0, 6, 8, 10, 16][Math.min(zone, 4)];
+  const spots: [number, number, number][] = [[90, floorY - 50, 0], [390, floorY - 50, 0]];
+  const above = (col: number, row: number, sway = 0) => spots.push([col * TILE + 8, row * TILE - 38, sway]);
+  for (let i = 0; i < levels; i++) {
+    const row = floorRow - 3 * (i + 1);
+    if (zone === 1) {
+      // Zig-zag: paired side girders, then a wide centre span.
+      if (i % 2 === 0) { put(2, 6, row); put(23, 27, row); if (i % 4 === 2) { above(4, row); above(25, row); } }
+      else { put(10, 19, row); if (i === levels - 1) above(14, row); }
+    } else if (zone === 2) {
+      // Switchback: one long girder sliding across, mirrored by a short one.
+      const x = [2, 9, 16, 22, 15, 8][i % 6];
+      put(x, x + 6, row);
+      put(26 - x, 28 - x, row);
+      if (i % 2 === 1) above(x + 3, row, 30);
+    } else if (zone === 3) {
+      // Scaffold: three columns of short ledges, staggered.
+      const off = i % 2 === 0 ? 0 : 5;
+      for (const base of [1, 11, 21]) put(base + off, base + off + 3, row);
+      if (i % 2 === 0) above(i % 4 === 0 ? 3 : 23, row, i % 4 === 0 ? 0 : 20);
+      else above(14, row, 24);
+    } else {
+      // The final tower: a narrowing spine you climb all the way to the top.
+      const side = i % 2 === 0 ? -1 : 1;
+      const cx = 15 + side * Math.max(3, 8 - Math.floor(i / 3));
+      put(cx - 3, cx + 2, row);
+      put(13, 16, row);
+      if (i % 2 === 1 || i === levels - 1) above(cx, row, i > levels / 2 ? 26 : 0);
+    }
+  }
+  c.bossSpots = spots;
+  c.skyTop = floorRow - 3 * levels;
   c.endHeight = ARENA_FLOOR;
   return c;
 }
@@ -132,7 +160,7 @@ export class Track implements TileQuery {
     ZONE_LAYOUT.forEach((kind, index) => {
       const startCol = this.endCol;
       const startHeight = this.endHeight;
-      const scrollSpeed = zoneSpeed(zone, index, mods);
+      const scrollSpeed = zoneSpeed(zone, index, mods, tuning.runSpeed / 150);
       const difficulty = zoneDifficulty(zone, index, mods);
       if (kind === "chunk") {
         const lib = library && !theme.style && pickRng.chance(libraryShare) ? this.pickLibrary(library, startHeight, difficulty, scrollSpeed, tuning, pickRng, used) : null;

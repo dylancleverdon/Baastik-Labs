@@ -30,34 +30,54 @@ export class WebAudio {
     return this.ctx;
   }
 
-  /** Play the first key in the list that has a track; keeps playing if already on it. */
+  /** Seconds a crossfade between two songs takes. */
+  fadeSeconds = 2;
+  private fading: { el: HTMLAudioElement; from: number; to: number; t0: number }[] = [];
+  private fadeTimer: ReturnType<typeof setInterval> | null = null;
+
+  /**
+   * Play the first key in the list that has a track; keeps playing if already on it.
+   * Your songs share one length and tempo, so a new song starts at the same point the old one
+   * had reached and the two crossfade: the music never jumps back to bar one.
+   */
   music(keys: string[]): void {
     const key = keys.find((k) => this.tracks[k]);
-    if (!key) {
-      if (this.current) { this.fadeOut(this.current.el); this.current = null; }
-      return;
-    }
     if (this.current?.key === key) return;
-    if (this.current) this.fadeOut(this.current.el);
+    const old = this.current;
+    if (old) this.fade(old.el, 0);
+    this.current = null;
+    if (!key) return;
     const el = new Audio(this.tracks[key]);
     el.loop = true;
     el.volume = 0;
-    void el.play().catch(() => {});
-    this.current = { key, el };
-    const step = () => {
+    const prev = old?.el;
+    const start = () => {
       if (this.current?.el !== el) return;
-      el.volume = Math.min(this.musicVolume, el.volume + 0.05);
-      if (el.volume < this.musicVolume) setTimeout(step, 50);
+      const at = prev ? prev.currentTime : 0;
+      if (at > 0 && Number.isFinite(el.duration) && el.duration > 0) el.currentTime = at % el.duration;
+      void el.play().catch(() => {});
+      this.fade(el, this.musicVolume);
     };
-    step();
+    this.current = { key, el };
+    if (el.readyState >= 1) start(); else el.addEventListener("loadedmetadata", start, { once: true });
   }
 
-  private fadeOut(el: HTMLAudioElement): void {
-    const step = () => {
-      el.volume = Math.max(0, el.volume - 0.07);
-      if (el.volume > 0) setTimeout(step, 50); else el.pause();
-    };
-    step();
+  /** Ramp a song's volume to a target over fadeSeconds (pausing it once silent). */
+  private fade(el: HTMLAudioElement, to: number): void {
+    this.fading = this.fading.filter((f) => f.el !== el);
+    this.fading.push({ el, from: el.volume, to, t0: performance.now() });
+    if (this.fadeTimer) return;
+    this.fadeTimer = setInterval(() => {
+      const now = performance.now();
+      this.fading = this.fading.filter((f) => {
+        const k = Math.min(1, (now - f.t0) / (this.fadeSeconds * 1000));
+        f.el.volume = Math.max(0, Math.min(1, f.from + (f.to - f.from) * k));
+        if (k < 1) return true;
+        if (f.to === 0) f.el.pause();
+        return false;
+      });
+      if (!this.fading.length && this.fadeTimer) { clearInterval(this.fadeTimer); this.fadeTimer = null; }
+    }, 30);
   }
 
   sfx(name: string): void {

@@ -1,6 +1,6 @@
 import { App, GAMEOVER_ITEMS, PAUSE_ITEMS } from "../../core/app";
 import { BossFight } from "../../core/boss";
-import { ROWS, TILE, VIEW_H, VIEW_W } from "../../core/constants";
+import { DT, ROWS, TILE, VIEW_H, VIEW_W } from "../../core/constants";
 import { Rng } from "../../core/rng";
 import type { Run } from "../../core/run";
 import { THEMES, type Theme } from "../../core/themes";
@@ -614,6 +614,53 @@ export class Renderer {
     ctx.restore();
   }
 
+  /** The ninja's feet: a small visual-only platformer that jumps the real rooftops at his pace. */
+  private ninja = { x: 0, y: 0, vy: 0, air: false, tick: -1 };
+
+  private stepNinja(run: Run, front: number): number {
+    const n = this.ninja, tr = run.track, G = 1400;
+    const fx = front - 6; // where his feet are
+    const top = (x: number): number | null => {
+      const col = Math.floor(x / TILE);
+      for (let r = 2; r < ROWS; r++) if (tr.tileAt(col, r) === Tile.Solid) return r * TILE;
+      return null;
+    };
+    const reset = () => { n.x = fx; n.y = top(fx) ?? top(fx + TILE * 2) ?? VIEW_H - 32; n.vy = 0; n.air = false; };
+    if (n.tick < 0 || Math.abs(fx - n.x) > 64 || run.tick < n.tick) reset();
+    let steps = Math.min(8, run.tick - n.tick);
+    n.tick = run.tick;
+    const pace = Math.max(30, run.scrollSpeed);
+    while (steps-- > 0) {
+      const dx = (fx - n.x) / Math.max(1, steps + 1);
+      n.x += dx;
+      if (!n.air) {
+        const here = top(n.x), ahead = top(n.x + TILE * 0.7);
+        if (ahead === null || ahead < n.y - 2) {
+          // Gap or a ledge up ahead: jump to where the next roof starts.
+          let lx = n.x + TILE * 0.7, ly: number | null = ahead;
+          if (ahead === null) {
+            for (let k = 0; k < 14 && ly === null; k++) { lx += TILE; ly = top(lx); }
+          }
+          if (ly === null) ly = n.y;
+          const landX = Math.floor(lx / TILE) * TILE + 6;
+          const T = Math.max(0.3, (landX - n.x) / pace);
+          n.vy = Math.min(-160, (ly - n.y - 0.5 * G * T * T) / T);
+          n.air = true;
+        } else if (here === null || here > n.y + 2) {
+          n.air = true; n.vy = 0; // step off a ledge
+        } else n.y = here;
+      }
+      if (n.air) {
+        n.vy += G * DT;
+        n.y += n.vy * DT;
+        const g = top(n.x);
+        if (n.vy > 0 && g !== null && n.y >= g && n.y - n.vy * DT <= g + 4) { n.y = g; n.air = false; n.vy = 0; }
+        if (n.y > VIEW_H + 30) reset();
+      }
+    }
+    return n.y;
+  }
+
   /** The chasing ninja: pure black (he's a hazard), headband tails, sword on his back. */
   private drawNinja(run: Run, camX: number, t: number): void {
     if (run.boss || run.mode === "choice") return;
@@ -631,21 +678,7 @@ export class Renderer {
       ctx.fillText(`${gap}m`, 15, yy + 3);
       return;
     }
-    // Run along the rooftops; arc over gaps.
-    const topAt = (col: number): number | null => {
-      for (let r = 2; r < ROWS; r++) { const k = tr.tileAt(col, r); if (k === Tile.Solid) return r * TILE; }
-      return null;
-    };
-    const col = Math.floor((front - 6) / TILE);
-    let gy = topAt(col);
-    if (gy === null) {
-      let l = col, rr = col;
-      while (l > col - 8 && topAt(l) === null) l--;
-      while (rr < col + 8 && topAt(rr) === null) rr++;
-      const yl = topAt(l) ?? VIEW_H, yr = topAt(rr) ?? VIEW_H;
-      const k = ((front - 6) / TILE - (l + 1)) / Math.max(1, rr - l - 1);
-      gy = yl + (yr - yl) * k - Math.sin(Math.PI * Math.max(0, Math.min(1, k))) * 34;
-    }
+    const gy = this.stepNinja(run, front);
     const pace = run.scrollSpeed > 1 ? t * 0.035 * (run.scrollSpeed / 80) : 0;
     ctx.save();
     ctx.translate(Math.round(sx + 6), Math.round(gy));
@@ -664,7 +697,7 @@ export class Renderer {
     ctx.beginPath(); ctx.arc(1.6, 2.6, 2.6, 0, 7); ctx.fill();
     ctx.beginPath(); ctx.moveTo(-1.4, 5); ctx.lineTo(3.2, 4.6); ctx.lineTo(1.8, 9.4); ctx.lineTo(-1.6, 9.4); ctx.closePath(); ctx.fill();
     this.arms(ctx, 1.2, 5.6, p, false, 2.4, 1.2);
-    this.legs(ctx, 9.2, p, gy !== topAt(col), 2.6, 1.6);
+    this.legs(ctx, 9.2, p, this.ninja.air, 2.6, 1.6);
     ctx.restore();
   }
 

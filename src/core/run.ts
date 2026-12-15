@@ -285,9 +285,9 @@ export class Run {
     if (this.tick < 90) this.scrollSpeed = target * (this.tick / 90);
     // The ninja keeps the old auto-scroll pace (paused while you wait to respawn).
     if (!this.pendingSpawn) this.chaserX += this.scrollSpeed * DT;
-    // Get far enough ahead and he stays about a screen behind, never further.
+    // Outrun him and you gain ground, but only so far: he stays on screen, chasing.
     const b = this.player.body;
-    this.chaserX = Math.max(this.chaserX, b.x - VIEW_W * 1.1);
+    this.chaserX = Math.max(this.chaserX, b.x - VIEW_W * 0.33);
     // The camera follows you (a little behind centre so you see what's coming).
     const focusX = this.pendingSpawn ? this.pendingSpawn.x : b.x;
     const camTarget = Math.max(0, focusX - VIEW_W * 0.38);

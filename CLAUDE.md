@@ -38,7 +38,7 @@ npm run dev         # local server with rebuild on change (http://localhost:8000
 - Look: **greyscale only**; the one colour is the red of boss weak points. Pure black is reserved
   for things you collide with or get hit by; scenery stays in lighter greys.
 - The chaser: `Run.chaserX` is a ninja advancing at the zone pace (`scrollSpeed`, the old auto-scroll);
-  touching him ends the run; he stays at most ~1 screen behind and pauses in arenas and while you
+  touching him ends the run; he stays at most ~1/3 screen behind (always visible, jumping the real rooftops) and pauses in arenas and while you
   wait to respawn after a fall (a grey stand-in marks the spot). The camera follows the player.
 - Bosses (`boss.ts`) are background scenery; their attacks are bullets in the play space; red
   weak points open in rounds. After a boss, doors pick the next zone (risky/safe). A run is

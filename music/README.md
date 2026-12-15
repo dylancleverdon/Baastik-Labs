@@ -10,6 +10,9 @@ simply silent, so you can add tracks one at a time. `.mp3`, `.ogg`, `.m4a` and `
 | `zone-dawn` / `zone-rooftops` / `zone-acid` / `zone-datacore` / `zone-spire` | Running in that zone (overrides `run`) |
 | `miniboss` | Mini-boss fights (falls back to `boss`) |
 | `boss` | Boss fights |
+
+Songs crossfade over 2 seconds when the game switches between them, and the new song starts at
+the same point the old one had reached: keep all tracks the same length and tempo.
 | `gameover` | Run over screen |
 
 Example:

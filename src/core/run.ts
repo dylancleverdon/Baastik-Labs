@@ -131,6 +131,10 @@ export class Run {
   mode: RunMode = "run";
   camX = 0;
   scrollSpeed = 0;
+  /** The chasing ninja: world x of his front edge. He runs at the zone's pace; touch you and the run is over. */
+  chaserX = -200;
+  /** After falling in a hole: where you'll reappear, and how many ticks until you do. */
+  pendingSpawn: { x: number; y: number; ticks: number } | null = null;
   tick = 0;
   zone = 0;
   theme: Theme = THEMES[0];
@@ -192,6 +196,7 @@ export class Run {
     this.zoneEndX = this.track.endCol * TILE;
     const h = this.track.pieces[0].chunk.startHeight;
     this.player = this.makePlayer(40, (ROWS - h) * TILE - 14);
+    this.chaserX = 40 - 130;
     this.queueEnemies(this.track.pieces);
     this.showMessage(this.theme.name, 150);
   }
@@ -245,7 +250,9 @@ export class Run {
     }
 
     this.updateCamera();
-    this.updatePlayer(input);
+    if (this.pendingSpawn) {
+      if (--this.pendingSpawn.ticks <= 0) this.finishRespawn();
+    } else this.updatePlayer(input);
     this.updateEnemies();
     this.updateArrows();
     this.updateBullets();
@@ -276,10 +283,15 @@ export class Run {
     // Ease into speed changes so a jump in speed never catches you off guard.
     this.scrollSpeed += (target - this.scrollSpeed) * 0.02;
     if (this.tick < 90) this.scrollSpeed = target * (this.tick / 90);
-    this.camX += this.scrollSpeed * DT;
-    // Follow the player when they outrun the scroll.
-    const lead = this.player.body.x - (this.camX + VIEW_W * 0.55);
-    if (lead > 0) this.camX += lead;
+    // The ninja keeps the old auto-scroll pace (paused while you wait to respawn).
+    if (!this.pendingSpawn) this.chaserX += this.scrollSpeed * DT;
+    // Get far enough ahead and he stays about a screen behind, never further.
+    const b = this.player.body;
+    this.chaserX = Math.max(this.chaserX, b.x - VIEW_W * 1.1);
+    // The camera follows you (a little behind centre so you see what's coming).
+    const focusX = this.pendingSpawn ? this.pendingSpawn.x : b.x;
+    const camTarget = Math.max(0, focusX - VIEW_W * 0.38);
+    this.camX += (camTarget - this.camX) * (this.tick < 2 ? 1 : 0.12);
 
     // Lock into an arena when it fills the screen.
     const arena = this.track.pieces.find((pc) => pc.kind === "arena" && pc.lockX !== undefined && this.camX >= pc.lockX && !this.clearedArenas.has(pc));
@@ -349,19 +361,14 @@ export class Run {
     if (b.onGround && Math.abs(b.vx) > 10) pl.runAnim += Math.abs(b.vx) * DT * 0.12;
     if (pl.invuln > 0) pl.invuln--;
 
-    // Screen edges: the left edge pushes you; get pinned against a wall and you're crushed.
-    if (b.x < this.camX) {
-      b.x = this.camX;
-      if (b.vx < 0) b.vx = 0;
-      if (overlapsSolid(b, this.track)) {
-        this.hurt(true, "crushed");
-        return;
-      }
-    }
-    const maxX = this.camX + VIEW_W - b.w;
-    if (b.x > maxX) {
-      b.x = maxX;
-      if (b.vx > 0) b.vx = 0;
+    // Arena walls are the screen edges; out on the rooftops the camera follows you.
+    if (this.mode === "arena") {
+      if (b.x < this.camX) { b.x = this.camX; if (b.vx < 0) b.vx = 0; }
+      const maxX = this.camX + VIEW_W - b.w;
+      if (b.x > maxX) { b.x = maxX; if (b.vx > 0) b.vx = 0; }
+    } else if (b.x < this.chaserX && !this.dev.god) {
+      this.caught();
+      return;
     }
     if (b.y > VIEW_H + 8) {
       this.hurt(true, "fell");
@@ -494,17 +501,47 @@ export class Run {
         this.restartSection();
         return;
       }
-      this.respawnAhead();
+      this.startRespawn();
     } else {
       pl.body.vy = -220;
       pl.body.vx = -pl.body.facing * 120;
     }
   }
 
-  /** Put the player back on safe ground just ahead of the screen edge. */
-  private respawnAhead(): void {
+  /** The ninja got you: the run is over. */
+  private caught(): void {
+    if (this.dev.loopSection && this.sectionStart) {
+      this.restartSection();
+      return;
+    }
+    this.player.hp = 0;
+    this.mode = "dead";
+    this.events.push("dead");
+    this.burst(this.player.body.x + 5, this.player.body.y + 7, 16, "black");
+    this.showMessage("CAUGHT", 9999);
+  }
+
+  /** Fell in a hole: show where you'll come back (grey), then bring you back there. */
+  private startRespawn(): void {
     const b = this.player.body;
-    let col = Math.floor((this.camX + 56) / TILE);
+    this.respawnAhead(Math.max(b.x, this.chaserX + 120));
+    this.pendingSpawn = { x: b.x, y: b.y, ticks: 90 };
+    b.x = -9999;
+  }
+
+  private finishRespawn(): void {
+    const p = this.pendingSpawn!;
+    const b = this.player.body;
+    b.x = p.x; b.y = p.y; b.vx = 0; b.vy = 0;
+    this.pendingSpawn = null;
+    this.player.invuln = Math.max(this.player.invuln, 40);
+    this.events.push("respawn");
+  }
+
+  /** Put the player on safe ground at or after world x. */
+  private respawnAhead(fromX: number): void {
+    const b = this.player.body;
+    let col = Math.floor(fromX / TILE) + 1;
     for (let tries = 0; tries < 40; tries++, col++) {
       let top = -1;
       for (let r = 0; r < ROWS; r++) {
@@ -698,6 +735,7 @@ export class Run {
   useDoors = false;
 
   private advanceZone(): void {
+    this.chaserX = this.player.body.x - 150;
     const next = (this.themeIndex + 1) % THEMES.length;
     this.takeDoor({ themeIndex: next, risky: false }, false);
     this.mode = "run";
@@ -778,6 +816,8 @@ export class Run {
     this.camX = pc.startCol * TILE;
     this.scrollSpeed = pc.scrollSpeed;
     const pl = this.makePlayer(this.camX + 26, (ROWS - pc.chunk.startHeight) * TILE - 14);
+    this.chaserX = this.camX + 26 - 130;
+    this.pendingSpawn = null;
     pl.maxHp = this.player.maxHp;
     pl.hp = pl.maxHp;
     this.player = pl;

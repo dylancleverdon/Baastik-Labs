@@ -16,6 +16,8 @@ export class DevPanel {
   enabled = false;
   timeScale = 1;
   paused = false;
+  /** Which player model to draw (A-D); kept even with the panel closed. */
+  charStyle = Math.max(0, Math.min(3, parseInt(localStorage.getItem("concrete.char") ?? "0", 10) || 0));
   stepRequests = 0;
   overlays: Overlays = { route: false, hitboxes: false, chunkInfo: false };
   ratings: RatingEvent[] = [];
@@ -55,8 +57,8 @@ export class DevPanel {
     try {
       const d = JSON.parse(localStorage.getItem("concrete.dev") ?? "{}");
       if (d.overlays) this.overlays = { ...this.overlays, ...d.overlays };
-      if (typeof d.timeScale === "number") this.timeScale = d.timeScale;
-      this.enabled = !!d.enabled;
+      // Speed always starts at 1x; the panel opens closed.
+      this.enabled = false;
       const t = JSON.parse(localStorage.getItem("concrete.tuning") ?? "{}");
       for (const k of Object.keys(DEFAULT_TUNING) as (keyof Tuning)[]) if (typeof t[k] === "number") this.app.tuning[k] = t[k];
       this.ratings = JSON.parse(localStorage.getItem("concrete.ratings") ?? "[]");
@@ -67,7 +69,12 @@ export class DevPanel {
 
   toggle(): void {
     this.open = !this.open;
-    this.enabled = this.enabled || this.open;
+    // Closing the panel turns every beta tool off: normal speed, no HUD, no overlays.
+    this.enabled = this.open;
+    if (!this.open) {
+      this.timeScale = 1;
+      this.paused = false;
+    }
     this.root.style.display = this.open ? "block" : "none";
     this.save();
   }
@@ -200,6 +207,11 @@ export class DevPanel {
     button("Open map builder  (F2)", () => this.openEditor(), h("div"));
     this.status = h("div") as HTMLSpanElement;
     this.status.className = "status";
+
+    h("h4", "Character model (beta: pick one)");
+    const cm = h("div");
+    ["A · Hooded", "B · Courier", "C · Capsule", "D · Athlete"].forEach((label, i) =>
+      button(label, () => { this.charStyle = i; localStorage.setItem("concrete.char", String(i)); this.refresh(); }, cm));
 
     h("h4", "Speed");
     const sp = h("div");

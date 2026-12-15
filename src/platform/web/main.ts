@@ -43,7 +43,7 @@ if (isTouchDevice()) {
   installTouchControls(input);
   renderer.reserveX = 150; // controls live in their own columns beside the game, never over it
 }
-(window as unknown as { concrete: unknown }).concrete = { app, dev, editor };
+(window as unknown as { concrete: unknown }).concrete = { app, dev, editor, renderer };
 
 renderer.resize();
 window.addEventListener("resize", () => renderer.resize());
@@ -91,7 +91,8 @@ function frame(now: number): void {
     if (n === 8) acc = 0;
   }
   audio.music(musicFor());
-  renderer.draw(app, dev.overlays, { on: dev.enabled, timeScale: dev.timeScale, paused: dev.paused, replaying: !!dev.replay, fps });
+  renderer.charStyle = dev.charStyle;
+  renderer.draw(app, dev.enabled ? dev.overlays : { route: false, hitboxes: false, chunkInfo: false }, { on: dev.enabled, timeScale: dev.timeScale, paused: dev.paused, replaying: !!dev.replay, fps });
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

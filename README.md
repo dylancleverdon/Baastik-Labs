@@ -1,6 +1,6 @@
 # CONCRETE
 
-A greyscale auto-scrolling roguelike platformer. You're a black silhouette running across
+A greyscale roguelike platformer: a ninja chases you at a set pace, and if he catches you the run is over. You're a black silhouette running across
 skyscraper rooftops at dawn, as the sun rises over the city. Each section speeds up as it goes and
 ends in a screen-filling boss that fights in bullet-hell style; the only colour in the game is the
 red of its weak points. Beat a boss to pick an item (one of three) and carry on into the next,

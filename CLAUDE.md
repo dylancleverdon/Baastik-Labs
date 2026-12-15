@@ -1,6 +1,6 @@
 # Baastik Labs repo: Concrete (game)
 
-This repository holds more than one program. **Concrete** (a greyscale silhouette auto-scrolling
+This repository holds more than one program. **Concrete** (a greyscale silhouette chase
 roguelike platformer on skyscraper rooftops) lives only on the long-lived `game` branch, which has its own history.
 
 ## Branch policy (important)
@@ -30,13 +30,16 @@ npm run dev         # local server with rebuild on change (http://localhost:8000
   buffer, fast-fall, 8-way dash). **The validator runs this same code**, so tuning changes keep
   generated levels honest. All feel numbers live in `core/tuning.ts`.
 - Levels: `generator.ts` lays out a chunk from a seed; `validator.ts` proves it clearable (search
-  bot using real physics, base kit only: run + jump, no dash/items, against the auto-scroll with a
+  bot using real physics, base kit only: run + jump, no dash/items, against the chasing ninja's pace with a
   margin, inputs only every few ticks). `track.ts` builds a whole zone up front
   (`ZONE_LAYOUT`). Current scope: one zone, dawn ("First Light", the sun rises with your
   progress), chunks straight into the boss; `Run.zoneLimit` = 1, so beating the boss clears the
   run (item picks will go there). Mini-boss arenas and doors to further zones are built but unused.
 - Look: **greyscale only**; the one colour is the red of boss weak points. Pure black is reserved
   for things you collide with or get hit by; scenery stays in lighter greys.
+- The chaser: `Run.chaserX` is a ninja advancing at the zone pace (`scrollSpeed`, the old auto-scroll);
+  touching him ends the run; he stays at most ~1 screen behind and pauses in arenas and while you
+  wait to respawn after a fall (a grey stand-in marks the spot). The camera follows the player.
 - Bosses (`boss.ts`) are background scenery; their attacks are bullets in the play space; red
   weak points open in rounds. After a boss, doors pick the next zone (risky/safe). A run is
   reproduced by **seed + route** (the doors taken).

@@ -468,6 +468,24 @@ export class Renderer {
           ctx.fillStyle = "#000";
           ctx.fillRect(x, y, TILE + 0.5, TILE + 0.5);
           const roof = tr.tileAt(c, r - 1) !== Tile.Solid && tr.tileAt(c, r - 1) !== Tile.Spike;
+          // Texture in near-black greys (the silhouette still reads as solid black).
+          if (roof) {
+            // Roof slab: a cap seam just under the surface, with joints every other tile.
+            ctx.fillStyle = "#262626";
+            ctx.fillRect(x, y + 4, TILE + 0.5, 1);
+            if (c % 2 === 0) ctx.fillRect(x, y + 5, 1, 4);
+            const prop = cellHash(c, r + 77);
+            if (prop < 0.22) {
+              // A vent grille on the slab face.
+              ctx.fillStyle = "#1e1e1e";
+              for (let k = 0; k < 3; k++) ctx.fillRect(x + 4, y + 8 + k * 2, 8, 1);
+            }
+          } else {
+            // Wall face: floor bands every three rows, pilasters every five columns.
+            ctx.fillStyle = "#171717";
+            if (r % 3 === 0) ctx.fillRect(x, y, TILE + 0.5, 1);
+            if (c % 5 === 0) ctx.fillRect(x + 7, y, 2, TILE + 0.5);
+          }
           // Building faces: a few dim windows well below the roofline (never near where you stand).
           if (!roof && tr.tileAt(c, r - 2) === Tile.Solid) {
             for (let k = 0; k < 4; k++) {
@@ -479,8 +497,17 @@ export class Renderer {
             }
           }
         } else if (t === Tile.OneWay) {
+          // A steel girder: solid black deck with a truss underneath.
           ctx.fillStyle = "#000";
-          ctx.fillRect(x, y, TILE, 5);
+          ctx.fillRect(x, y, TILE + 0.5, 4);
+          ctx.fillRect(x, y + 8, TILE + 0.5, 1.5);
+          ctx.strokeStyle = "#000";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(x, y + 4); ctx.lineTo(x + 8, y + 9); ctx.lineTo(x + 16, y + 4);
+          ctx.stroke();
+          ctx.fillStyle = "#262626";
+          ctx.fillRect(x + 2, y + 1.5, TILE - 4, 1);
         } else if (t === Tile.Spike) {
           ctx.fillStyle = "#000";
           ctx.beginPath();
@@ -497,7 +524,42 @@ export class Renderer {
     }
   }
 
-  private drawSilhouette(x: number, y: number, facing: 1 | -1, anim: number, air: boolean, vy: number, fill: string, cls: string): void {
+  /** Which player model to draw (beta: pick one in the dev panel). */
+  charStyle = 0;
+  static readonly CHAR_STYLES = ["A · Hooded runner", "B · Courier", "C · Capsule", "D · Athlete"];
+
+  private limb(ctx: CanvasRenderingContext2D, x0: number, y0: number, a1: number, l1: number, a2: number, l2: number): void {
+    const x1 = x0 + Math.sin(a1) * l1, y1 = y0 + Math.cos(a1) * l1;
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+    ctx.lineTo(x1 + Math.sin(a2) * l2, y1 + Math.cos(a2) * l2); ctx.stroke();
+  }
+
+  /** Two legs with knees: a run cycle on the ground, a tuck in the air. */
+  private legs(ctx: CanvasRenderingContext2D, hipY: number, p: number, air: boolean, l: number, w: number): void {
+    ctx.lineWidth = w; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    for (let i = 0; i < 2; i++) {
+      if (air) {
+        const front = i === 0;
+        this.limb(ctx, 0, hipY, front ? 1.0 : -0.5, l, front ? -0.3 : -0.2, l);
+      } else {
+        const sw = Math.sin(p + i * Math.PI);
+        const thigh = sw * 0.75;
+        const shin = thigh - 0.35 - Math.max(0, -Math.cos(p + i * Math.PI)) * 0.9;
+        this.limb(ctx, 0, hipY, thigh, l, shin, l);
+      }
+    }
+  }
+
+  /** Two arms pumping opposite the legs, elbows bent. */
+  private arms(ctx: CanvasRenderingContext2D, sx: number, sy: number, p: number, air: boolean, l: number, w: number): void {
+    ctx.lineWidth = w; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    for (let i = 0; i < 2; i++) {
+      const a = air ? (i === 0 ? 1.5 : -1.1) : -Math.sin(p + i * Math.PI) * 0.9;
+      this.limb(ctx, sx, sy, a, l, a + (air ? (i === 0 ? 0.5 : 0.9) : 1.3), l * 0.9);
+    }
+  }
+
+  private drawSilhouette(x: number, y: number, facing: 1 | -1, anim: number, air: boolean, vy: number, fill: string, _cls: string, style = this.charStyle): void {
     const ctx = this.ctx;
     ctx.save();
     // Drawn ~30% larger than the hitbox (feet anchored): reads clearly, hits stay forgiving.
@@ -506,21 +568,103 @@ export class Renderer {
     ctx.translate(0, -14);
     ctx.fillStyle = fill;
     ctx.strokeStyle = fill;
-    // Head and hood.
-    ctx.beginPath(); ctx.arc(0, 3, 3.2, 0, 7); ctx.fill();
-    ctx.fillRect(-3, 1, 5, 4);
-    // Torso (leaning into motion).
-    ctx.beginPath(); ctx.moveTo(-3, 5); ctx.lineTo(3, 5); ctx.lineTo(2.5, 10); ctx.lineTo(-2.5, 10); ctx.closePath(); ctx.fill();
-    // Legs.
-    ctx.lineWidth = 2;
-    if (air) {
-      ctx.beginPath(); ctx.moveTo(-1, 10); ctx.lineTo(1, 12.5); ctx.lineTo(-1, 14); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(1, 10); ctx.lineTo(3.5, 12); ctx.stroke();
-    } else {
-      const a = Math.sin(anim * 6) * 3;
-      ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(a, 14); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(-a, 14); ctx.stroke();
+    const p = anim * 6;
+    const bob = air ? 0 : Math.abs(Math.sin(p)) * -0.5;
+    ctx.translate(0, bob);
+    void vy;
+    switch (style) {
+      case 1: { // Courier: round helmet, backpack, pumping arms.
+        ctx.beginPath(); ctx.arc(0.6, 2.6, 2.9, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(-2, 5); ctx.lineTo(2.6, 5); ctx.lineTo(1.6, 9.4); ctx.lineTo(-1.6, 9.4); ctx.closePath(); ctx.fill();
+        ctx.fillRect(-4.4, 5, 2.8, 3.8); // backpack
+        this.arms(ctx, 0.8, 5.8, p, air, 2.3, 1.3);
+        this.legs(ctx, 9.2, p, air, 2.5, 1.6);
+        break;
+      }
+      case 2: { // Capsule: one clean rounded body, short legs.
+        const r = 3.4;
+        ctx.beginPath();
+        ctx.moveTo(-r, 4); ctx.arc(0, 3.4, r, Math.PI, 0); ctx.lineTo(r, 8.6); ctx.arc(0, 8.6, r, 0, Math.PI); ctx.closePath(); ctx.fill();
+        ctx.lineWidth = 1.6; ctx.lineCap = "round";
+        for (let i = 0; i < 2; i++) {
+          const sw = air ? (i === 0 ? 1 : -0.6) : Math.sin(p + i * Math.PI);
+          const lift = air ? 0.8 : Math.max(0, Math.cos(p + i * Math.PI)) * 1.2;
+          ctx.beginPath(); ctx.moveTo(-0.8 + i * 1.6, 11); ctx.lineTo(-0.8 + i * 1.6 + sw * 2.2, 14 - lift); ctx.stroke();
+        }
+        break;
+      }
+      case 3: { // Athlete: small head, long limbs, short ponytail.
+        ctx.beginPath(); ctx.arc(1, 2.2, 2.3, 0, 7); ctx.fill();
+        ctx.lineWidth = 1.2; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(-1, 1.6); ctx.lineTo(-3.4, 2.6 + (air ? -1 : Math.sin(p * 0.5) * 0.6)); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-1.4, 4.6); ctx.lineTo(2.4, 4.6); ctx.lineTo(1.2, 8.6); ctx.lineTo(-1.2, 8.6); ctx.closePath(); ctx.fill();
+        this.arms(ctx, 0.6, 5.2, p, air, 2.4, 1.1);
+        this.legs(ctx, 8.4, p, air, 2.9, 1.4);
+        break;
+      }
+      default: { // Hooded runner: pointed hood, short coat, knees and elbows.
+        ctx.beginPath(); ctx.arc(0.6, 2.8, 2.9, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(-1.4, 0.4); ctx.lineTo(-4, 2.6); ctx.lineTo(-1.2, 4.6); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(-2.4, 5); ctx.lineTo(2.6, 5); ctx.lineTo(2, 10); ctx.lineTo(-3, 10.2); ctx.closePath(); ctx.fill();
+        this.arms(ctx, 0.6, 5.8, p, air, 2.3, 1.3);
+        this.legs(ctx, 9.6, p, air, 2.3, 1.7);
+        break;
+      }
     }
+    ctx.restore();
+  }
+
+  /** The chasing ninja: pure black (he's a hazard), headband tails, sword on his back. */
+  private drawNinja(run: Run, camX: number, t: number): void {
+    if (run.boss || run.mode === "choice") return;
+    const ctx = this.ctx;
+    const tr = run.track;
+    const front = run.chaserX;
+    const sx = front - camX - 12;
+    if (sx < -20) {
+      // Off screen: a marker on the left edge with how far behind he is.
+      const gap = Math.max(0, Math.round(((run.pendingSpawn ? run.pendingSpawn.x : run.player.body.x) - front) / TILE));
+      const yy = 120;
+      ctx.fillStyle = "#000";
+      ctx.beginPath(); ctx.moveTo(4, yy); ctx.lineTo(12, yy - 6); ctx.lineTo(12, yy + 6); ctx.closePath(); ctx.fill();
+      ctx.font = "8px monospace"; ctx.textAlign = "left";
+      ctx.fillText(`${gap}m`, 15, yy + 3);
+      return;
+    }
+    // Run along the rooftops; arc over gaps.
+    const topAt = (col: number): number | null => {
+      for (let r = 2; r < ROWS; r++) { const k = tr.tileAt(col, r); if (k === Tile.Solid) return r * TILE; }
+      return null;
+    };
+    const col = Math.floor((front - 6) / TILE);
+    let gy = topAt(col);
+    if (gy === null) {
+      let l = col, rr = col;
+      while (l > col - 8 && topAt(l) === null) l--;
+      while (rr < col + 8 && topAt(rr) === null) rr++;
+      const yl = topAt(l) ?? VIEW_H, yr = topAt(rr) ?? VIEW_H;
+      const k = ((front - 6) / TILE - (l + 1)) / Math.max(1, rr - l - 1);
+      gy = yl + (yr - yl) * k - Math.sin(Math.PI * Math.max(0, Math.min(1, k))) * 34;
+    }
+    const pace = run.scrollSpeed > 1 ? t * 0.035 * (run.scrollSpeed / 80) : 0;
+    ctx.save();
+    ctx.translate(Math.round(sx + 6), Math.round(gy));
+    ctx.scale(1.45, 1.45);
+    ctx.translate(0, -14);
+    ctx.fillStyle = "#000"; ctx.strokeStyle = "#000";
+    const p = pace * 6;
+    // Headband tails streaming back.
+    ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.moveTo(-1, 2); ctx.lineTo(-6, 1 + Math.sin(t * 0.3)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-1, 2.4); ctx.lineTo(-5.5, 3.4 + Math.sin(t * 0.3 + 1)); ctx.stroke();
+    // Sword on the back.
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(-3.5, 9); ctx.lineTo(2.5, 2.5); ctx.stroke();
+    // Body: leaning hard forward.
+    ctx.beginPath(); ctx.arc(1.6, 2.6, 2.6, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-1.4, 5); ctx.lineTo(3.2, 4.6); ctx.lineTo(1.8, 9.4); ctx.lineTo(-1.6, 9.4); ctx.closePath(); ctx.fill();
+    this.arms(ctx, 1.2, 5.6, p, false, 2.4, 1.2);
+    this.legs(ctx, 9.2, p, gy !== topAt(col), 2.6, 1.6);
     ctx.restore();
   }
 
@@ -604,12 +748,12 @@ export class Renderer {
       const x = arena ? bl.x : bl.x - camX;
       if (bl.warn > 0) {
         if (Math.floor(t / 4) % 2) continue;
-        ctx.strokeStyle = "rgba(0,0,0,0.6)";
+        ctx.strokeStyle = "rgba(255,255,255,0.7)";
         ctx.lineWidth = 1;
         ctx.beginPath(); ctx.arc(Math.max(4, Math.min(VIEW_W - 4, x)), Math.max(4, bl.y), bl.r + 2, 0, 7); ctx.stroke();
         continue;
       }
-      ctx.fillStyle = "#000000";
+      ctx.fillStyle = "#ffffff";
       ctx.beginPath(); ctx.arc(x, bl.y, bl.r, 0, 7); ctx.fill();
     }
     ctx.lineWidth = 1.5;
@@ -866,6 +1010,13 @@ export class Renderer {
     this.drawDoors(run, camX, t);
     this.drawEnemies(run, camX, t);
     this.drawPlayer(run, camX, t);
+    if (run.pendingSpawn) {
+      // Where you'll reappear: a grey stand-in, blinking faster as the moment comes.
+      const ps = run.pendingSpawn;
+      const blink = ps.ticks > 30 ? 0 : Math.floor(t / 3) % 2;
+      if (blink === 0) this.drawSilhouette(ps.x - camX, ps.y, 1, 0, false, 0, "rgba(120,120,120,0.85)", run.cls);
+    }
+    this.drawNinja(run, camX, t);
     this.drawBullets(run, camX, t);
     this.drawParticles(run, camX);
     this.drawOverlays(run, camX, overlays);

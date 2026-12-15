@@ -468,9 +468,9 @@ export class Run {
     this.events.push("kill");
   }
 
-  hurt(respawn: boolean, why: string): void {
+  hurt(respawn: boolean, why: string, ignoreDash = false): void {
     const pl = this.player;
-    const invulnerable = pl.invuln > 0 || pl.body.dashTicks > 0 || this.dev.god;
+    const invulnerable = pl.invuln > 0 || (!ignoreDash && pl.body.dashTicks > 0) || this.dev.god;
     if (!respawn && !invulnerable && this.shield) {
       // Aegis chip eats the hit.
       this.shield = false;
@@ -562,8 +562,9 @@ export class Run {
           this.killEnemy(e);
           bounce(b, this.tuning.stompBounce, true);
           this.events.push("stomp");
-        } else if (b.dashTicks <= 0) {
-          this.hurt(false, "hit");
+        } else {
+          // Dashing doesn't pass through enemies: contact always hurts.
+          this.hurt(false, "hit", true);
         }
       }
       if (e.x < this.camX - 64) e.alive = false;

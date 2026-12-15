@@ -604,16 +604,13 @@ export class Renderer {
       const x = arena ? bl.x : bl.x - camX;
       if (bl.warn > 0) {
         if (Math.floor(t / 4) % 2) continue;
-        ctx.strokeStyle = bl.soft ? "rgba(255,255,255,0.8)" : "rgba(0,0,0,0.8)";
+        ctx.strokeStyle = "rgba(0,0,0,0.6)";
         ctx.lineWidth = 1;
         ctx.beginPath(); ctx.arc(Math.max(4, Math.min(VIEW_W - 4, x)), Math.max(4, bl.y), bl.r + 2, 0, 7); ctx.stroke();
         continue;
       }
-      // Soft bullets (slashable) are white with a dark edge; hard ones are black with a white edge.
-      ctx.fillStyle = bl.soft ? "rgba(0,0,0,0.55)" : "rgba(255,255,255,0.8)";
-      ctx.beginPath(); ctx.arc(x, bl.y, bl.r + 1.5, 0, 7); ctx.fill();
-      ctx.fillStyle = bl.soft ? "#ffffff" : "#000000";
-      ctx.beginPath(); ctx.arc(x, bl.y, bl.r - 1, 0, 7); ctx.fill();
+      ctx.fillStyle = "#000000";
+      ctx.beginPath(); ctx.arc(x, bl.y, bl.r, 0, 7); ctx.fill();
     }
     ctx.lineWidth = 1.5;
     for (const a of run.arrows) {

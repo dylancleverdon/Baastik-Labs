@@ -70,7 +70,7 @@ export class BossFight {
       ? [[150, floorY - 70], [330, floorY - 70], [240, floorY - 125]]
       : [[90, floorY - 55], [390, floorY - 55], [170, floorY - 100], [310, floorY - 100], [240, floorY - 135]];
     for (const [x, y] of spots) this.weakPoints.push({ x, y, r: 9, hp: hpEach, maxHp: hpEach, open: false, flash: 99 });
-    this.patterns = def.mini ? ["aimed", "radial", "rain"] : ["radial", "aimed", "sweep", "wall", "rain"];
+    this.patterns = def.mini ? ["aimed", "radial", "rain"] : ["radial", "aimed", "sweep", "rain"];
     this.pattern = this.patterns[0];
     this.coreY = Math.min(40, floorY - 200);
   }

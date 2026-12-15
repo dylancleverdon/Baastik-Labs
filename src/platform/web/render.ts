@@ -1,5 +1,6 @@
 import { App, CONTROL_ITEMS, GAMEOVER_ITEMS, PAUSE_ITEMS, STAGE_COUNT } from "../../core/app";
 import { BossFight } from "../../core/boss";
+declare const __GAME_VERSION__: string | undefined;
 import { DT, ROWS, TILE, VIEW_H, VIEW_W } from "../../core/constants";
 import { Rng } from "../../core/rng";
 import type { Run } from "../../core/run";
@@ -1096,6 +1097,9 @@ export class Renderer {
     ctx.textAlign = "center";
     ctx.font = "bold 44px monospace";
     this.glitchText("CONCRETE", VIEW_W / 2, 78, theme.accent, theme.accent2, t);
+    ctx.font = "bold 10px monospace";
+    ctx.font = "8px monospace";
+    this.shadowText(`BETA v${typeof __GAME_VERSION__ === "string" ? __GAME_VERSION__ : "dev"}`, VIEW_W / 2, 12, "rgba(255,255,255,0.7)");
     ctx.font = "bold 10px monospace";
     this.shadowText(`HIGH SCORE  ${String(app.save.best).padStart(7, "0")}`, VIEW_W / 2, 96, "#fff");
 

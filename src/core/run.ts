@@ -283,6 +283,7 @@ export class Run {
   private lastRightTap = -999;
   private prevLeft = false;
   private prevRight = false;
+  private prevDown = false;
 
   /** Vertical camera offset (negative = looking up); only tall arenas use it. */
   camY = 0;
@@ -304,7 +305,7 @@ export class Run {
     if (!this.pendingSpawn) this.chaserX += this.scrollSpeed * DT;
     // You're faster than him: pull away, up to about a screen of lead.
     const b = this.player.body;
-    this.chaserX = Math.max(this.chaserX, b.x - VIEW_W * 1.1);
+    this.chaserX = Math.max(this.chaserX, b.x - VIEW_W * 4);
     // The camera follows you (a little behind centre so you see what's coming).
     const focusX = this.pendingSpawn ? this.pendingSpawn.x : b.x;
     const camTarget = Math.max(0, focusX - VIEW_W * 0.38);
@@ -377,7 +378,9 @@ export class Run {
       }
     }
     this.prevLeft = input.left; this.prevRight = input.right;
-    const ev = stepBody(b, { moveX: dashPressed && !input.dashPressed ? dX : moveX, moveY: dashPressed && !input.dashPressed ? dY : moveY, jumpHeld: input.jump, jumpPressed, dashPressed }, t, this.track);
+    const downWas = this.prevDown;
+    this.prevDown = input.down;
+    const ev = stepBody(b, { moveX: dashPressed && !input.dashPressed ? dX : moveX, moveY: dashPressed && !input.dashPressed ? dY : moveY, jumpHeld: input.jump, jumpPressed, dashPressed, downPressed: input.down && !downWas }, t, this.track);
     if (ev.jumped) this.events.push(ev.airJumped ? "airjump" : "jump");
     if (doubleJumped) { this.events.push("airjump"); this.dust(b.x + b.w / 2, b.y + b.h, 5); }
     if (ev.airJumped) this.dust(b.x + b.w / 2, b.y + b.h, 5);

@@ -39,6 +39,8 @@ export interface Controls {
   jumpHeld: boolean;
   jumpPressed: boolean;
   dashPressed: boolean;
+  /** Down was just pressed (drops through a one-way platform). */
+  downPressed?: boolean;
 }
 
 export interface StepEvents {
@@ -177,8 +179,8 @@ export function stepBody(b: Body, c: Controls, t: Tuning, world: TileQuery): Ste
     b.airJumpsLeft = b.maxAirJumps;
   }
 
-  // Drop through a one-way platform: down + jump.
-  if (c.jumpPressed && c.moveY > 0 && standingOnOneWay(b, world)) {
+  // Drop through a one-way platform: tap down (or down + jump).
+  if (((c.jumpPressed && c.moveY > 0) || c.downPressed) && standingOnOneWay(b, world)) {
     b.dropTicks = 10;
     b.buffer = 0;
     b.onGround = false;

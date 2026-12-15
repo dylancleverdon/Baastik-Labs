@@ -6,7 +6,8 @@ import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node
 
 const serve = process.argv.includes("--serve");
 mkdirSync("dist", { recursive: true });
-const opts = { entryPoints: ["src/platform/web/main.ts"], bundle: true, format: "iife", target: "es2020", outfile: "dist/game.js", minify: !serve, sourcemap: serve };
+const GAME_VERSION = `${readFileSync("VERSION", "utf8").trim()}.${parseInt(process.env.CONCRETE_BUILD_NUMBER ?? "0", 10) || 0}`;
+const opts = { define: { __GAME_VERSION__: JSON.stringify(GAME_VERSION) }, entryPoints: ["src/platform/web/main.ts"], bundle: true, format: "iife", target: "es2020", outfile: "dist/game.js", minify: !serve, sourcemap: serve };
 
 cpSync("index.html", "dist/index.html");
 if (existsSync("music")) cpSync("music", "dist/music", { recursive: true });

@@ -24,6 +24,8 @@ export interface Chunk {
   endHeight: number;
   tiles: Uint8Array;
   enemies: EnemySpawn[];
+  /** Tiles above the top of the screen (negative rows), keyed "col,row". Tall boss arenas only. */
+  sky?: Record<string, number>;
 }
 
 /** Anything the physics can collide with. Coordinates are world tile columns/rows. */

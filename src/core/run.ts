@@ -279,9 +279,20 @@ export class Run {
     }
   }
 
-  private lastJumpTap = -999;
+  private lastLeftTap = -999;
+  private lastRightTap = -999;
+  private prevLeft = false;
+  private prevRight = false;
+
+  /** Vertical camera offset (negative = looking up); only tall arenas use it. */
+  camY = 0;
 
   private updateCamera(): void {
+    const tall = this.mode === "arena" && !!this.bossPiece?.chunk.sky && !this.pendingSpawn;
+    const yTarget = tall ? Math.max(-170, Math.min(0, this.player.body.y - 110)) : 0;
+    this.camY += (yTarget - this.camY) * 0.08;
+    if (Math.abs(this.camY) < 0.05) this.camY = 0;
+    if (this.boss) this.boss.viewTop = this.camY;
     if (this.mode === "arena" || this.mode === "choice") return;
     const ahead = this.track.pieceAtCol(Math.floor(this.camX / TILE));
     let target = ahead ? ahead.scrollSpeed : this.scrollSpeed;
@@ -339,15 +350,36 @@ export class Run {
     let jumpPressed = input.jumpPressed;
     let dashPressed = input.dashPressed;
     let dX = moveX, dY = moveY;
-    // Double-tap jump while airborne: dash straight up.
-    if (jumpPressed) {
-      if (!b.onGround && this.tick - this.lastJumpTap <= 14 && b.dashesLeft > 0) {
-        jumpPressed = false; dashPressed = true; dX = 0; dY = -1;
-        this.lastJumpTap = -999;
-      } else this.lastJumpTap = this.tick;
+    // Jump in mid-air spends the dash on a double jump: a fresh jump's lift that keeps your
+    // sideways momentum (and can be cut short like a normal jump).
+    let doubleJumped = false;
+    if (jumpPressed && !b.onGround && b.coyote <= 0 && b.airJumpsLeft <= 0 && b.dashesLeft > 0 && b.dashTicks <= 0) {
+      const below = Math.floor((b.y + b.h + 10) / TILE);
+      const nearGround = b.vy > 0 && [b.x + 1, b.x + b.w - 1].some((x) => {
+        const g = this.track.tileAt(Math.floor(x / TILE), below);
+        return g === Tile.Solid || g === Tile.OneWay;
+      });
+      if (!nearGround) {
+        jumpPressed = false;
+        b.dashesLeft--;
+        b.vy = -t.jumpVelocity * 0.95;
+        b.jumpCuttable = true;
+        doubleJumped = true;
+      }
     }
+    // Double-tap left or right: dash that way.
+    for (const [dir, held] of [[-1, input.left], [1, input.right]] as const) {
+      const was = dir < 0 ? this.prevLeft : this.prevRight;
+      if (held && !was) {
+        const last = dir < 0 ? this.lastLeftTap : this.lastRightTap;
+        if (this.tick - last <= 14) { dashPressed = true; dX = dir; dY = 0; }
+        if (dir < 0) this.lastLeftTap = dashPressed ? -999 : this.tick; else this.lastRightTap = dashPressed ? -999 : this.tick;
+      }
+    }
+    this.prevLeft = input.left; this.prevRight = input.right;
     const ev = stepBody(b, { moveX: dashPressed && !input.dashPressed ? dX : moveX, moveY: dashPressed && !input.dashPressed ? dY : moveY, jumpHeld: input.jump, jumpPressed, dashPressed }, t, this.track);
     if (ev.jumped) this.events.push(ev.airJumped ? "airjump" : "jump");
+    if (doubleJumped) { this.events.push("airjump"); this.dust(b.x + b.w / 2, b.y + b.h, 5); }
     if (ev.airJumped) this.dust(b.x + b.w / 2, b.y + b.h, 5);
     if (ev.dashed) {
       this.events.push("dash");
@@ -384,7 +416,7 @@ export class Run {
       this.hurt(true, "fell");
       return;
     }
-    if (b.y < -40) b.y = -40;
+    if (b.y < (this.bossPiece?.chunk.sky && this.mode === "arena" ? -260 : -40)) b.y = this.bossPiece?.chunk.sky && this.mode === "arena" ? -260 : -40;
     if (touchesSpikes(b, this.track)) this.hurt(false, "spikes");
 
     // Aim: up/down override, otherwise facing.
@@ -655,7 +687,7 @@ export class Run {
         this.hurt(false, "shot", true);
         bl.life = 0;
       }
-      if (bl.y > VIEW_H + 20 || bl.y < -30 || (inArena ? bl.x < -30 || bl.x > VIEW_W + 30 : bl.x < this.camX - 30 || bl.x > this.camX + VIEW_W + 30)) bl.life = 0;
+      if (bl.y > this.camY + VIEW_H + 20 || bl.y < this.camY - 30 || (inArena ? bl.x < -30 || bl.x > VIEW_W + 30 : bl.x < this.camX - 30 || bl.x > this.camX + VIEW_W + 30)) bl.life = 0;
     }
     this.bullets = this.bullets.filter((bl) => bl.life > 0);
   }

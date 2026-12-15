@@ -121,7 +121,7 @@ function moveY(b: Body, dy: number, world: TileQuery): number {
   const c0 = Math.floor(b.x / TILE), c1 = Math.floor((b.x + b.w - 0.001) / TILE);
   if (dy > 0) {
     const r = Math.floor((b.y + b.h - 0.001) / TILE);
-    if (r < 0 || r >= ROWS) return 0;
+    if (r >= ROWS) return 0;
     for (let c = c0; c <= c1; c++) {
       const t = world.tileAt(c, r);
       const top = r * TILE;

@@ -67,6 +67,16 @@ function arenaChunk(startHeight: number, zone = 0): Chunk {
     plat(3, 7, floorRow - 9);
     plat(22, 26, floorRow - 9);
     plat(10, 19, floorRow - 12);
+    // Above the screen: the camera rises as you climb.
+    const sky: Record<string, number> = (c.sky = {});
+    const skyPlat = (from: number, to: number, row: number) => {
+      for (let col = from; col <= to; col++) sky[`${ARENA_LEAD + col},${row}`] = Tile.OneWay;
+    };
+    skyPlat(2, 6, 0);
+    skyPlat(23, 27, 0);
+    skyPlat(11, 18, -3);
+    skyPlat(4, 8, -6);
+    skyPlat(21, 25, -6);
   } else {
     plat(4, 8, floorRow - 3);
     plat(21, 25, floorRow - 3);
@@ -102,7 +112,11 @@ export class Track implements TileQuery {
   }
 
   tileAt(col: number, row: number): Tile {
-    if (row < 0 || row >= ROWS) return Tile.Empty;
+    if (row < 0) {
+      const sp = this.pieceAtCol(col);
+      return (sp?.chunk.sky?.[`${col - sp.startCol},${row}`] as Tile | undefined) ?? Tile.Empty;
+    }
+    if (row >= ROWS) return Tile.Empty;
     const first = this.pieces[0];
     if (!first || col < first.startCol) return Tile.Solid; // the world's back wall
     const pc = this.pieceAtCol(col);

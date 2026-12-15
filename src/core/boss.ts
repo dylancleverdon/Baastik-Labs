@@ -50,6 +50,8 @@ export class BossFight {
   /** Where bullets come from (the boss's core, in screen space). */
   coreX = VIEW_W / 2;
   coreY = 70;
+  /** World y of the top of the screen (negative when the camera has risen). */
+  viewTop = 0;
   pattern: Pattern = "radial";
   patternTick = 0;
   openTimer = 0;
@@ -70,7 +72,7 @@ export class BossFight {
     // Weak point heights are chosen so they are reachable: standing jump + slash reaches
     // ~80 px above the floor; the arena platforms add ~64 px.
     const spots = stage2
-      ? [[70, floorY - 90], [410, floorY - 90], [60, floorY - 188], [420, floorY - 188], [240, floorY - 226]]
+      ? [[70, floorY - 90], [410, floorY - 90], [240, floorY - 230], [60, floorY - 276], [420, floorY - 276], [100, floorY - 374]]
       : def.mini
       ? [[150, floorY - 70], [330, floorY - 70], [240, floorY - 125]]
       : [[90, floorY - 55], [390, floorY - 55], [170, floorY - 100], [310, floorY - 100], [240, floorY - 135]];
@@ -145,6 +147,7 @@ export class BossFight {
     if (this.patternTick < 30) return; // breather between patterns
 
     const t = this.patternTick;
+    const vt = this.viewTop, cy = this.coreY + vt;
     const spd = 70 + 45 * k;
     const shoot = (x: number, y: number, ang: number, s: number, soft = true, warn = 0) =>
       bullets.push({ x, y, vx: Math.cos(ang) * s, vy: Math.sin(ang) * s, r: 4, soft, warn, life: 600 });
@@ -155,30 +158,30 @@ export class BossFight {
         if (t % every === 0) {
           const n = 10 + Math.round(6 * k);
           const off = this.rng.range(0, Math.PI * 2);
-          for (let i = 0; i < n; i++) shoot(this.coreX, this.coreY, off + (i / n) * Math.PI * 2, spd);
+          for (let i = 0; i < n; i++) shoot(this.coreX, cy, off + (i / n) * Math.PI * 2, spd);
         }
         break;
       }
       case "aimed": {
         if (t % Math.round(40 - 12 * Math.min(1, k)) === 0) {
-          const base = Math.atan2(playerY - this.coreY, playerX - this.coreX);
+          const base = Math.atan2(playerY - cy, playerX - this.coreX);
           const n = 3 + Math.round(2 * k);
-          for (let i = 0; i < n; i++) shoot(this.coreX, this.coreY, base + (i - (n - 1) / 2) * 0.22, spd * 1.25);
+          for (let i = 0; i < n; i++) shoot(this.coreX, cy, base + (i - (n - 1) / 2) * 0.22, spd * 1.25);
         }
         break;
       }
       case "sweep": {
         if (t % 5 === 0) {
           this.sweepAngle += 0.21;
-          shoot(this.coreX, this.coreY, this.sweepAngle, spd);
-          if (k > 0.6) shoot(this.coreX, this.coreY, this.sweepAngle + Math.PI, spd);
+          shoot(this.coreX, cy, this.sweepAngle, spd);
+          if (k > 0.6) shoot(this.coreX, cy, this.sweepAngle + Math.PI, spd);
         }
         break;
       }
       case "rain": {
         if (t % Math.max(6, Math.round(14 - 6 * k)) === 0) {
           const x = this.rng.range(10, VIEW_W - 10);
-          bullets.push({ x, y: -6, vx: 0, vy: spd * 1.1, r: 4, soft: true, warn: 30, life: 600 });
+          bullets.push({ x, y: vt - 6, vx: 0, vy: spd * 1.1, r: 4, soft: true, warn: 30, life: 600 });
         }
         break;
       }
@@ -186,7 +189,7 @@ export class BossFight {
         // Three slow rotating arms.
         if (t % 6 === 0) {
           this.sweepAngle += 0.17;
-          for (let i = 0; i < 3; i++) shoot(this.coreX, this.coreY, this.sweepAngle + (i * Math.PI * 2) / 3, spd * 0.85);
+          for (let i = 0; i < 3; i++) shoot(this.coreX, cy, this.sweepAngle + (i * Math.PI * 2) / 3, spd * 0.85);
         }
         break;
       }
@@ -200,7 +203,7 @@ export class BossFight {
           for (let i = 0; i < n; i++) {
             if (i === gap || i === gap + 1) continue;
             const a = Math.PI / 2 + (left ? -1 : 1) * (0.15 + (i / (n - 1)) * 1.1);
-            shoot(ox, 0, a, spd, true, 20);
+            shoot(ox, vt, a, spd, true, 20);
           }
         }
         break;
@@ -209,7 +212,7 @@ export class BossFight {
         // Single drops that follow you from above, with a warning ring.
         if (t % Math.max(14, Math.round(26 - 8 * k)) === 0) {
           const x = Math.max(10, Math.min(VIEW_W - 10, playerX + this.rng.range(-30, 30)));
-          bullets.push({ x, y: -6, vx: 0, vy: spd * 1.2, r: 4, soft: true, warn: 30, life: 600 });
+          bullets.push({ x, y: vt - 6, vx: 0, vy: spd * 1.2, r: 4, soft: true, warn: 30, life: 600 });
         }
         break;
       }

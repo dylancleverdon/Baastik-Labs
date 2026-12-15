@@ -114,7 +114,7 @@ export class Renderer {
     } else {
       this.drawRun(app.run, overlays, dev);
       if (app.screen === "items") this.drawItemPick(app);
-      if (app.screen === "pause") this.drawMenu("PAUSED", PAUSE_ITEMS.map((i) => ({ resume: "RESUME", "restart-section": "RESTART SECTION", "restart-run": "RESTART SEED", quit: "QUIT TO TITLE" }[i])), app.menuIndex, app.run);
+      if (app.screen === "pause") this.drawMenu("PAUSED", PAUSE_ITEMS.map((i) => ({ resume: "RESUME", "restart-section": "RESTART SECTION", "restart-run": "RESTART SEED", "new-run": "NEW RUN", quit: "QUIT TO TITLE" }[i])), app.menuIndex, app.run);
       if (app.screen === "gameover" || app.screen === "cleared") this.drawGameOver(app);
     }
     if (dev.on) this.drawDevHud(app, dev);
@@ -433,6 +433,8 @@ export class Renderer {
       ctx.beginPath(); ctx.arc(cx, cy, 5, 0, 7); ctx.fill();
     }
     if (rise > 0) return;
+    ctx.save();
+    ctx.translate(0, -Math.round(this.camY));
     for (const w of boss.weakPoints) {
       if (w.hp <= 0) {
         ctx.strokeStyle = "rgba(60,0,0,0.7)";
@@ -454,7 +456,11 @@ export class Renderer {
         ctx.beginPath(); ctx.arc(w.x, w.y, w.r - 2, 0, 7); ctx.stroke();
       }
     }
+    ctx.restore();
   }
+
+  /** Vertical camera offset of the run being drawn. */
+  private camY = 0;
 
   private drawTerrain(run: Run, camX: number): void {
     const ctx = this.ctx;
@@ -464,7 +470,7 @@ export class Renderer {
     const sunX = this.celestial(theme, camX, run.zoneProgress).x;
     for (let c = c0; c <= c1; c++) {
       const x = c * TILE - camX;
-      for (let r = 0; r < ROWS; r++) {
+      for (let r = Math.min(0, Math.floor(run.camY / TILE) - 1); r < ROWS; r++) {
         const t = tr.tileAt(c, r);
         const y = r * TILE;
         if (t === Tile.Solid) {
@@ -1048,7 +1054,10 @@ export class Renderer {
     ctx.save();
     if (run.shake > 0) ctx.translate((Math.random() - 0.5) * run.shake * 0.6, (Math.random() - 0.5) * run.shake * 0.6);
     const camX = run.camX;
+    this.camY = run.camY;
     this.drawBackground(run.theme, camX, t, run.boss, run.zoneProgress);
+    ctx.save();
+    ctx.translate(0, -Math.round(run.camY));
     this.drawTerrain(run, camX);
     this.drawDoors(run, camX, t);
     this.drawEnemies(run, camX, t);
@@ -1063,6 +1072,7 @@ export class Renderer {
     this.drawBullets(run, camX, t);
     this.drawParticles(run, camX);
     this.drawOverlays(run, camX, overlays);
+    ctx.restore();
     ctx.restore();
     this.drawHud(run, t);
   }

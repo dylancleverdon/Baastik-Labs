@@ -15,7 +15,7 @@ export const TITLE_ITEMS = ["seed", "section", "start", "controls"] as const;
 export const CONTROL_ITEMS = ["left", "right", "up", "down", "jump", "attack", "dash", "reset", "back"] as const;
 /** Stages shown on the title screen (placeholders past the ones built). */
 export const STAGE_COUNT = 8;
-export const PAUSE_ITEMS = ["resume", "restart-section", "restart-run", "quit"] as const;
+export const PAUSE_ITEMS = ["resume", "restart-section", "restart-run", "new-run", "quit"] as const;
 export const GAMEOVER_ITEMS = ["retry", "new", "title"] as const;
 
 /** What persists between runs (the platform stores it). */
@@ -160,6 +160,7 @@ export class App {
       case "resume": this.screen = "run"; break;
       case "restart-section": run.restartSection(run.currentPiece); this.screen = "run"; break;
       case "restart-run": this.startRun(run.seed, undefined, run.startZone); break;
+      case "new-run": this.startRun(seedCodeFrom(this.entropy()), undefined, 0); break;
       case "quit": this.screen = "title"; this.menuIndex = TITLE_ITEMS.indexOf("start"); break;
     }
   }

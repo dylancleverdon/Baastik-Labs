@@ -38,6 +38,7 @@ function refreshLibrary(): void {
 }
 refreshLibrary();
 dev.openEditor = () => editor.show();
+dev.playtest = (r) => editor.loadRecord(r);
 
 if (isTouchDevice()) {
   installTouchControls(input);

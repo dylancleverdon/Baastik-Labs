@@ -1,6 +1,7 @@
+import { decodeB64 } from "../../core/library";
 import type { App } from "../../core/app";
 import type { Input } from "../../core/input";
-import type { Choice, RatingEvent } from "../../core/run";
+import type { Choice, ChunkRecord, RatingEvent } from "../../core/run";
 import { THEMES } from "../../core/themes";
 import { ZONE_LAYOUT } from "../../core/track";
 import { DEFAULT_TUNING, type Tuning } from "../../core/tuning";
@@ -21,6 +22,14 @@ export class DevPanel {
   stepRequests = 0;
   overlays: Overlays = { route: false, hitboxes: false, chunkInfo: false };
   ratings: RatingEvent[] = [];
+  /** Every generated chunk you've played through (newest first, capped), for review any time. */
+  seen: ChunkRecord[] = [];
+  private reviewBox: HTMLElement | null = null;
+  private reviewFilter: "all" | "unrated" | "good" | "bad" = "unrated";
+  private reviewDirty = true;
+  playtest: (r: ChunkRecord) => void = () => {};
+  /** Your 1-10 difficulty rating per chunk (by hash). */
+  hardness: Record<string, number> = {};
 
   /** Inputs recorded since the last section restart, and replay playback. */
   recording: Input[] = [];
@@ -48,6 +57,10 @@ export class DevPanel {
     localStorage.setItem("concrete.dev", JSON.stringify({ enabled: this.enabled, overlays: this.overlays, timeScale: this.timeScale }));
     localStorage.setItem("concrete.tuning", JSON.stringify(this.app.tuning));
     localStorage.setItem("concrete.ratings", JSON.stringify(this.ratings));
+    try {
+      localStorage.setItem("concrete.seen", JSON.stringify(this.seen));
+      localStorage.setItem("concrete.hardness", JSON.stringify(this.hardness));
+    } catch { /* storage full */ }
     } catch {
       /* storage unavailable (e.g. sandboxed preview): settings just won't persist */
     }
@@ -62,6 +75,10 @@ export class DevPanel {
       const t = JSON.parse(localStorage.getItem("concrete.tuning") ?? "{}");
       for (const k of Object.keys(DEFAULT_TUNING) as (keyof Tuning)[]) if (typeof t[k] === "number") this.app.tuning[k] = t[k];
       this.ratings = JSON.parse(localStorage.getItem("concrete.ratings") ?? "[]");
+      this.seen = JSON.parse(localStorage.getItem("concrete.seen") ?? "[]");
+      this.hardness = JSON.parse(localStorage.getItem("concrete.hardness") ?? "{}");
+      // Chunks rated before the review list existed show up in it too.
+      for (const r of this.ratings) if (!this.seen.some((x) => x.hash === r.hash)) { const { good: _g, ...rec } = r; this.seen.push(rec); }
     } catch {
       /* fresh start */
     }
@@ -151,16 +168,99 @@ export class DevPanel {
 
   collect(): void {
     const run = this.app.run;
+    if (run && run.seen.length) {
+      for (const r of run.seen) {
+        this.seen = this.seen.filter((x) => x.hash !== r.hash);
+        this.seen.unshift(r);
+      }
+      run.seen.length = 0;
+      this.seen.length = Math.min(this.seen.length, 300);
+      this.reviewDirty = true;
+      this.save();
+      this.refresh();
+    }
     if (run && run.ratings.length) {
+      for (const r of run.ratings) this.ratings = this.ratings.filter((x) => x.hash !== r.hash);
       this.ratings.push(...run.ratings);
+      this.reviewDirty = true;
       run.ratings.length = 0;
       this.save();
       this.refresh();
     }
   }
 
+  private ratingOf(hash: string): RatingEvent | undefined {
+    for (let i = this.ratings.length - 1; i >= 0; i--) if (this.ratings[i].hash === hash) return this.ratings[i];
+    return undefined;
+  }
+
+  private rateRecord(r: ChunkRecord, good: boolean): void {
+    this.ratings = this.ratings.filter((x) => x.hash !== r.hash);
+    this.ratings.push({ good, ...r });
+    this.save();
+    this.reviewDirty = true;
+    this.refresh();
+  }
+
+  /** The chunk review list: a picture of each chunk you've played, with rate and playtest buttons. */
+  private renderReview(): void {
+    const box = this.reviewBox;
+    if (!box || !this.reviewDirty) return;
+    this.reviewDirty = false;
+    box.innerHTML = "";
+    const list = this.seen.filter((r) => {
+      const rt = this.ratingOf(r.hash);
+      return this.reviewFilter === "all" || (this.reviewFilter === "unrated" ? !rt : this.reviewFilter === "good" ? rt?.good : rt && !rt.good);
+    });
+    if (!list.length) {
+      const d = document.createElement("div"); d.className = "hint";
+      d.textContent = this.seen.length ? "Nothing in this filter." : "Play a run: every chunk you pass is saved here.";
+      box.appendChild(d);
+      return;
+    }
+    for (const r of list.slice(0, 120)) {
+      const row = document.createElement("div");
+      row.style.cssText = "border-top:1px solid #333;padding:4px 0";
+      const cv = document.createElement("canvas");
+      const k = 3, rows = 17;
+      cv.width = r.width * k; cv.height = rows * k;
+      cv.style.cssText = "display:block;background:#bbb;max-width:100%;image-rendering:pixelated";
+      const g = cv.getContext("2d")!;
+      const tiles = decodeB64(r.tiles);
+      for (let c = 0; c < r.width; c++) for (let y = 0; y < rows; y++) {
+        const t = tiles[c * rows + y];
+        if (!t) continue;
+        g.fillStyle = t === 1 ? "#000" : t === 2 ? "#c00" : "#444";
+        g.fillRect(c * k, y * k, k, t === 3 ? 1 : k);
+      }
+      g.fillStyle = "#fff";
+      for (const e of r.enemies) g.fillRect(e.col * k, e.row * k, k, k);
+      row.appendChild(cv);
+      const rt = this.ratingOf(r.hash);
+      const info = document.createElement("div");
+      info.textContent = `${r.seed} Z${r.zone}.${r.index} · generator diff ${r.difficulty.toFixed(2)} · ${rt ? (rt.good ? "GOOD" : "BAD") : "unrated"}`;
+      row.appendChild(info);
+      const mk = (t: string, fn: () => void) => { const bt = document.createElement("button"); bt.textContent = t; bt.onclick = fn; row.appendChild(bt); };
+      mk("Good", () => this.rateRecord(r, true));
+      mk("Bad", () => this.rateRecord(r, false));
+      mk("Playtest", () => this.playtest(r));
+      const sel = document.createElement("select");
+      sel.add(new Option("Difficulty –", "0"));
+      for (let i = 1; i <= 10; i++) sel.add(new Option(`Difficulty ${i}`, String(i)));
+      sel.value = String(this.hardness[r.hash] ?? 0);
+      sel.onchange = () => {
+        const v = +sel.value;
+        if (v) this.hardness[r.hash] = v; else delete this.hardness[r.hash];
+        this.save();
+      };
+      row.appendChild(sel);
+      box.appendChild(row);
+    }
+  }
+
   refresh(): void {
     const run = this.app.run;
+    this.renderReview();
     if (this.status) this.status.textContent = `speed x${this.timeScale}${this.paused ? " · paused" : ""}${this.replay ? " · replaying" : ""}${run ? ` · seed ${run.seed}` : ""}`;
     if (this.ratingCount) {
       const good = this.ratings.filter((r) => r.good).length;
@@ -278,18 +378,26 @@ export class DevPanel {
     h("div", "Rate the chunk you're in: ] good, [ bad").className = "hint";
     const cr = h("div");
     button("Export ratings JSON", () => {
-      const blob = new Blob([JSON.stringify({ version: 1, ratings: this.ratings }, null, 2)], { type: "application/json" });
+      const blob = new Blob([JSON.stringify({ version: 1, ratings: this.ratings.map((r) => ({ ...r, hardness: this.hardness[r.hash] })), hardness: this.hardness }, null, 2)], { type: "application/json" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
       a.download = `concrete-chunk-ratings-${Date.now()}.json`;
       a.click();
     }, cr);
-    button("Copy ratings JSON", () => void navigator.clipboard.writeText(JSON.stringify({ version: 1, ratings: this.ratings }, null, 2)).catch(() => {}), cr);
+    button("Copy ratings JSON", () => void navigator.clipboard.writeText(JSON.stringify({ version: 1, ratings: this.ratings.map((r) => ({ ...r, hardness: this.hardness[r.hash] })), hardness: this.hardness }, null, 2)).catch(() => {}), cr);
     let armed = 0;
     const clear = button("Clear", () => {
       if (Date.now() - armed > 3000) { armed = Date.now(); clear.textContent = "Click again to clear"; return; }
       this.ratings = []; this.save(); this.refresh(); clear.textContent = "Clear";
     }, cr);
+
+    h("h4", "Chunk review");
+    h("div", "Every chunk you play is saved here (latest 300). Review them any time, even from the title screen.").className = "hint";
+    const rf = h("div");
+    (["unrated", "good", "bad", "all"] as const).forEach((f) => button(f[0].toUpperCase() + f.slice(1), () => { this.reviewFilter = f; this.reviewDirty = true; this.refresh(); }, rf));
+    this.reviewBox = h("div");
+    this.reviewBox.style.cssText = "max-height:340px;overflow-y:auto";
+    this.reviewDirty = true;
 
     h("h4", "Movement tuning (live)");
     const tu = h("div");

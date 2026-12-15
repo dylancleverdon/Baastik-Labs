@@ -38,7 +38,8 @@ npm run dev         # local server with rebuild on change (http://localhost:8000
 - Look: **greyscale only**; the one colour is the red of boss weak points. Pure black is reserved
   for things you collide with or get hit by; scenery stays in lighter greys.
 - The chaser: `Run.chaserX` is a ninja advancing at the zone pace (`scrollSpeed`, the old auto-scroll);
-  touching him ends the run; he stays at most ~1/3 screen behind (always visible, jumping the real rooftops) and pauses in arenas and while you
+  touching him ends the run; he stays at most ~1 screen behind (off screen, a circle on the left edge tracks his height and
+  distance) and pauses in arenas and while you
   wait to respawn after a fall (a grey stand-in marks the spot). The camera follows the player.
 - Bosses (`boss.ts`) are background scenery; their attacks are bullets in the play space; red
   weak points open in rounds. After a boss, doors pick the next zone (risky/safe). A run is
@@ -73,7 +74,8 @@ npm run dev         # local server with rebuild on change (http://localhost:8000
 Backquote opens the dev panel: time scale, pause/frame-step, practice any section of any seed
 (+route), loop section, replay last attempt, god mode, scroll override, validator route ghost,
 hitboxes, chunk info, chunk rating (`]` good / `[` bad, exported as JSON for the future curated
-chunk library), live tuning. F2 (or the dev panel) opens the **map builder**: paint a chunk, validate it (route
+chunk library), live tuning, and **chunk review** (every chunk played is kept, latest 300, with a picture,
+good/bad and a 1-10 difficulty rating, reviewable from the title screen). F2 (or the dev panel) opens the **map builder**: paint a chunk, validate it (route
 ghost), playtest it on a loop, save it to your library, load rated chunks, copy library JSON.
 
 ## Music

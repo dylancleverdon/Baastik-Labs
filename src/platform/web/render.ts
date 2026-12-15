@@ -668,17 +668,20 @@ export class Renderer {
     const tr = run.track;
     const front = run.chaserX;
     const sx = front - camX - 12;
+    const gy = this.stepNinja(run, front);
     if (sx < -20) {
-      // Off screen: a marker on the left edge with how far behind he is.
+      // Off screen: a circle on the left edge at his height (it rises and falls as he jumps),
+      // pointing at him, with how far behind he is.
       const gap = Math.max(0, Math.round(((run.pendingSpawn ? run.pendingSpawn.x : run.player.body.x) - front) / TILE));
-      const yy = 120;
+      const yy = Math.max(14, Math.min(VIEW_H - 14, gy - 12));
       ctx.fillStyle = "#000";
-      ctx.beginPath(); ctx.moveTo(4, yy); ctx.lineTo(12, yy - 6); ctx.lineTo(12, yy + 6); ctx.closePath(); ctx.fill();
-      ctx.font = "8px monospace"; ctx.textAlign = "left";
-      ctx.fillText(`${gap}m`, 15, yy + 3);
+      ctx.beginPath(); ctx.arc(12, yy, 6, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(1, yy); ctx.lineTo(7, yy - 4); ctx.lineTo(7, yy + 4); ctx.closePath(); ctx.fill();
+      ctx.font = "8px monospace"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+      ctx.fillText(`${gap}m`, 21, yy);
+      ctx.textBaseline = "alphabetic";
       return;
     }
-    const gy = this.stepNinja(run, front);
     const pace = run.scrollSpeed > 1 ? t * 0.035 * (run.scrollSpeed / 80) : 0;
     ctx.save();
     ctx.translate(Math.round(sx + 6), Math.round(gy));

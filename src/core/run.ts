@@ -81,6 +81,9 @@ export interface DevFlags {
   scrollOverride: number;
 }
 
+/** A generated chunk you played through (kept for review in the dev panel). */
+export type ChunkRecord = Omit<RatingEvent, "good">;
+
 export interface RatingEvent {
   good: boolean;
   seed: string;
@@ -147,6 +150,9 @@ export class Run {
   /** Sounds etc. for the platform to play this tick. */
   events: string[] = [];
   ratings: RatingEvent[] = [];
+  /** Every generated chunk entered this run, for the dev panel's chunk review. */
+  seen: ChunkRecord[] = [];
+  private lastSeenPiece: Piece | null = null;
   /** The section (piece) the player most recently restarted from, for practice. */
   sectionStart: Piece | null = null;
   message = "";
@@ -285,9 +291,9 @@ export class Run {
     if (this.tick < 90) this.scrollSpeed = target * (this.tick / 90);
     // The ninja keeps the old auto-scroll pace (paused while you wait to respawn).
     if (!this.pendingSpawn) this.chaserX += this.scrollSpeed * DT;
-    // Outrun him and you gain ground, but only so far: he stays on screen, chasing.
+    // You're faster than him: pull away, up to about a screen of lead.
     const b = this.player.body;
-    this.chaserX = Math.max(this.chaserX, b.x - VIEW_W * 0.33);
+    this.chaserX = Math.max(this.chaserX, b.x - VIEW_W * 1.1);
     // The camera follows you (a little behind centre so you see what's coming).
     const focusX = this.pendingSpawn ? this.pendingSpawn.x : b.x;
     const camTarget = Math.max(0, focusX - VIEW_W * 0.38);
@@ -350,6 +356,10 @@ export class Run {
     if (ev.landed) this.dust(b.x + b.w / 2, b.y + b.h, 4);
     // Aegis recharges each time you reach a new chunk.
     const here = this.currentPiece;
+    if (here && here !== this.lastSeenPiece) {
+      this.lastSeenPiece = here;
+      if (here.built) this.seen.push(this.record(here));
+    }
     if (here && here !== this.shieldPiece) {
       this.shieldPiece = here;
       if (!this.shield && this.items.includes("aegis")) {
@@ -849,18 +859,22 @@ export class Run {
     if (target) this.restartSection(target);
   }
 
+  private record(pc: Piece): ChunkRecord {
+    const c = pc.chunk;
+    return {
+      seed: this.seed, zone: pc.zone, index: pc.index, chunkSeed: pc.built?.seed ?? 0,
+      difficulty: pc.difficulty, scrollSpeed: pc.scrollSpeed, hash: chunkHash(c), width: c.width,
+      startHeight: c.startHeight, endHeight: c.endHeight, tiles: b64(c.tiles), enemies: c.enemies.map((e) => ({ ...e })),
+    };
+  }
+
   private rate(good: boolean): void {
     const pc = this.currentPiece;
     if (!pc || !pc.built) {
       this.showMessage("NOT A GENERATED CHUNK", 60);
       return;
     }
-    const c = pc.chunk;
-    this.ratings.push({
-      good, seed: this.seed, zone: pc.zone, index: pc.index, chunkSeed: pc.built.seed,
-      difficulty: pc.difficulty, scrollSpeed: pc.scrollSpeed, hash: chunkHash(c), width: c.width,
-      startHeight: c.startHeight, endHeight: c.endHeight, tiles: b64(c.tiles), enemies: c.enemies.map((e) => ({ ...e })),
-    });
+    this.ratings.push({ good, ...this.record(pc) });
     this.showMessage(good ? "CHUNK RATED GOOD" : "CHUNK RATED BAD", 60);
     this.events.push(good ? "rategood" : "ratebad");
   }

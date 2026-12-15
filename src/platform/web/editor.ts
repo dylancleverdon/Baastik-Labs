@@ -94,6 +94,18 @@ export class Editor {
     this.onLibraryChange();
   }
 
+  /** Open the builder on a chunk from the dev panel's chunk review. */
+  loadRecord(g: { width: number; startHeight: number; endHeight: number; tiles: string; enemies: Chunk["enemies"]; difficulty: number; scrollSpeed: number; seed: string; zone: number; index: number }): void {
+    const c = makeChunk(g.width, g.startHeight);
+    c.tiles = decodeB64(g.tiles);
+    c.endHeight = g.endHeight;
+    c.enemies = g.enemies.map((e) => ({ ...e }));
+    this.difficulty = g.difficulty;
+    this.speed = Math.round(g.scrollSpeed);
+    if (!this.open) this.show();
+    this.load(c, `review ${g.seed} Z${g.zone}.${g.index}`);
+  }
+
   private load(c: Chunk, name = "", id = ""): void {
     this.chunk = { ...c, tiles: new Uint8Array(c.tiles), enemies: c.enemies.map((e) => ({ ...e })) };
     this.name = name;

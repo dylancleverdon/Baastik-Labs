@@ -117,8 +117,19 @@ jobs:
           set -euo pipefail
           VERSION="${{ needs.web.outputs.version }}"
           APP="desktop/out/mac-arm64/Concrete.app"
-          codesign --force --deep --sign - "$APP"
-          codesign --verify --deep "$APP"
+          ENT=desktop/entitlements.plist
+          # Sign inside-out (no --deep): nested code first, then helpers, frameworks, the app.
+          find "$APP/Contents/Frameworks" -type f \( -name "*.dylib" -o -name "*.so" -o -perm -u+x \) -not -path "*.app/*" -print0 \
+            | xargs -0 -I{} sh -c 'file "{}" | grep -q Mach-O && codesign --force --sign - --timestamp=none "{}"' || true
+          for H in "$APP"/Contents/Frameworks/*.app; do codesign --force --sign - --entitlements "$ENT" "$H"; done
+          for F in "$APP"/Contents/Frameworks/*.framework; do codesign --force --sign - "$F"; done
+          codesign --force --sign - --entitlements "$ENT" "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          # Smoke test: the app must still be running 8 seconds after launch.
+          "$APP/Contents/MacOS/Concrete" > smoke.log 2>&1 & PID=$!
+          sleep 8
+          if ! kill -0 $PID 2>/dev/null; then echo "Concrete.app exited at launch:"; cat smoke.log; exit 1; fi
+          kill $PID; cat smoke.log
           ditto -c -k --keepParent "$APP" "Concrete-$VERSION-mac.zip"
           pkgbuild --component "$APP" --install-location /Applications \
             --identifier com.baastiklabs.concrete --version "$VERSION" Concrete-Installer.pkg

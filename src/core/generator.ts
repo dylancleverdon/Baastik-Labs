@@ -10,7 +10,11 @@ export interface GenParams {
   difficulty: number;
   scrollSpeed: number;
   startHeight: number;
+  /** standard rooftops, "skyway" (floating platforms only, no ground), "swarm" (ground-heavy, crawling with enemies). */
+  style?: GenStyle;
 }
+
+export type GenStyle = "standard" | "skyway" | "swarm";
 
 const MIN_H = 2;
 const MAX_H = 8;
@@ -20,6 +24,8 @@ type Feature = "run" | "gap" | "step" | "spikes" | "floaters" | "pillar";
 
 /** Lay out one chunk from the seed. Pure: same seed and params give the same chunk. */
 export function generateChunk(seed: number, p: GenParams): Chunk {
+  if (p.style === "skyway") return skywayChunk(seed, p);
+  const swarm = p.style === "swarm";
   const rng = new Rng(seed);
   const d = Math.max(0, Math.min(1, p.difficulty));
   const c = makeChunk(p.width, p.startHeight);
@@ -34,26 +40,41 @@ export function generateChunk(seed: number, p: GenParams): Chunk {
   flat(EDGE);
   let last: Feature = "run";
   while (room() > 0) {
-    const f: Feature = rng.weighted<Feature>([
-      ["run", last === "run" ? 0.4 : 1.2],
-      ["gap", 1.3 + d],
-      ["step", 1],
-      ["spikes", 0.4 + d],
-      ["floaters", 0.3 + d * 0.9],
-      ["pillar", 0.3 + d * 0.5],
-    ]);
+    const f: Feature = swarm
+      ? rng.weighted<Feature>([
+          ["run", last === "run" ? 1.2 : 2.6],
+          ["gap", 0.35],
+          ["step", 1.2],
+          ["spikes", 0.25],
+          ["floaters", 0.1],
+          ["pillar", 0.4],
+        ])
+      : rng.weighted<Feature>([
+          ["run", last === "run" ? 0.4 : 1.2],
+          ["gap", 1.3 + d],
+          ["step", 1],
+          ["spikes", 0.4 + d],
+          ["floaters", 0.3 + d * 0.9],
+          ["pillar", 0.3 + d * 0.5],
+        ]);
     last = f;
     switch (f) {
       case "run": {
-        const n = Math.min(room(), rng.int(2, 6));
+        const n = Math.min(room(), swarm ? rng.int(4, 8) : rng.int(2, 6));
         const from = col;
         flat(n);
+        if (swarm) {
+          // Crawling with enemies: walkers every few tiles, drones overhead.
+          for (let k = from + 1; k < from + n - 1; k += rng.int(3, 4)) c.enemies.push({ kind: "walker", col: k, row: ROWS - h - 1 });
+          if (rng.chance(0.35 + d * 0.3)) c.enemies.push({ kind: "drone", col: from + rng.int(0, n - 1), row: Math.max(2, ROWS - h - rng.int(5, 7)) });
+          break;
+        }
         if (n >= 4 && rng.chance(0.25 + d * 0.45)) c.enemies.push({ kind: "walker", col: from + (n >> 1), row: ROWS - h - 1 });
         if (rng.chance(0.08 + d * 0.25)) c.enemies.push({ kind: "drone", col: from + rng.int(0, n - 1), row: Math.max(2, ROWS - h - rng.int(5, 7)) });
         break;
       }
       case "gap": {
-        const w = Math.min(room(), rng.int(2, 3 + Math.round(d * 3)));
+        const w = Math.min(room(), swarm ? rng.int(2, 3) : rng.int(2, 3 + Math.round(d * 3)));
         for (let i = 0; i < w; i++) setGround(c, col++, 0);
         const dh = w >= 4 ? rng.int(-2, 0) : rng.int(-2, d > 0.5 ? 2 : 1);
         h = clampH(h + dh);
@@ -109,10 +130,48 @@ export function generateChunk(seed: number, p: GenParams): Chunk {
   return c;
 }
 
+/**
+ * Skyway: no ground at all. Floating rooftop slabs and girders over open air; fall and you drop
+ * out of the world. The entry and exit pads sit at the stitch heights so chunks still join.
+ */
+function skywayChunk(seed: number, p: GenParams): Chunk {
+  const rng = new Rng(seed);
+  const d = Math.max(0, Math.min(1, p.difficulty));
+  const c = makeChunk(p.width, p.startHeight);
+  const clampH = (v: number) => Math.max(3, Math.min(MAX_H + 1, v));
+  const slab = (col: number, h: number, girder: boolean) => {
+    if (girder) setChunkTile(c, col, ROWS - h, Tile.OneWay);
+    else { setChunkTile(c, col, ROWS - h, Tile.Solid); setChunkTile(c, col, ROWS - h + 1, Tile.Solid); }
+  };
+  let h = p.startHeight;
+  let col = 0;
+  for (; col < EDGE; col++) slab(col, h, false);
+  while (col < p.width - EDGE) {
+    // Air gap, then the next platform at a new height.
+    const gap = Math.min(p.width - EDGE - col, rng.int(1, 2 + Math.round(d * 2)));
+    col += gap;
+    if (col >= p.width - EDGE) break;
+    h = clampH(h + rng.int(-2, 2));
+    const len = Math.min(p.width - EDGE - col, rng.int(2, 5 - Math.round(d)));
+    const girder = rng.chance(0.3);
+    for (let i = 0; i < len; i++) slab(col + i, h, girder);
+    if (len >= 3 && rng.chance(0.15 + d * 0.3)) c.enemies.push({ kind: "drone", col: col + 1, row: Math.max(2, ROWS - h - rng.int(4, 6)) });
+    col += len;
+  }
+  // Exit pad at a height the next chunk can start from.
+  const endH = Math.max(MIN_H, Math.min(MAX_H, h));
+  for (let x = p.width - EDGE; x < p.width; x++) slab(x, endH, false);
+  c.endHeight = endH;
+  return c;
+}
+
 /** Fallback that is always clearable: gentle steps only. */
 function easyChunk(p: GenParams): Chunk {
   const c = makeChunk(p.width, p.startHeight);
-  for (let col = 0; col < p.width; col++) setGround(c, col, p.startHeight);
+  for (let col = 0; col < p.width; col++) {
+    if (p.style === "skyway") { setChunkTile(c, col, ROWS - p.startHeight, Tile.Solid); setChunkTile(c, col, ROWS - p.startHeight + 1, Tile.Solid); }
+    else setGround(c, col, p.startHeight);
+  }
   c.endHeight = p.startHeight;
   return c;
 }

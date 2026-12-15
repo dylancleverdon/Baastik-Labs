@@ -110,7 +110,7 @@ export class Track implements TileQuery {
       const scrollSpeed = zoneSpeed(zone, index, mods);
       const difficulty = zoneDifficulty(zone, index, mods);
       if (kind === "chunk") {
-        const lib = library && pickRng.chance(libraryShare) ? this.pickLibrary(library, startHeight, difficulty, scrollSpeed, tuning, pickRng, used) : null;
+        const lib = library && !theme.style && pickRng.chance(libraryShare) ? this.pickLibrary(library, startHeight, difficulty, scrollSpeed, tuning, pickRng, used) : null;
         if (lib) {
           const validation = validateChunk(lib.chunk, tuning, { scrollSpeed, marginPx: marginFor(difficulty) });
           this.pieces.push({
@@ -119,7 +119,7 @@ export class Track implements TileQuery {
           });
           return;
         }
-        const built = buildChunk(mix(zoneSeed, index), { width: CHUNK_WIDTH, difficulty, scrollSpeed, startHeight }, tuning);
+        const built = buildChunk(mix(zoneSeed, index), { width: CHUNK_WIDTH, difficulty, scrollSpeed, startHeight, style: theme.style }, tuning);
         this.pieces.push({ kind: "chunk", startCol, chunk: built.chunk, zone, index, scrollSpeed, difficulty, built });
       } else {
         const chunk = arenaChunk(startHeight);
@@ -129,7 +129,6 @@ export class Track implements TileQuery {
         });
       }
     });
-    void theme;
   }
 
   /** A library chunk that fits here (height + difficulty) and is still clearable at this speed. */

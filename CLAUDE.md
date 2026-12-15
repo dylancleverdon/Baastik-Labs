@@ -29,7 +29,8 @@ npm run dev         # local server with rebuild on change (http://localhost:8000
 - `core/body.ts` is the single movement model (jump cancel, full air control, coyote time, jump
   buffer, fast-fall, 8-way dash). **The validator runs this same code**, so tuning changes keep
   generated levels honest. All feel numbers live in `core/tuning.ts`.
-- Levels: `generator.ts` lays out a chunk from a seed; `validator.ts` proves it clearable (search
+- Levels: `generator.ts` lays out a chunk from a seed (per-stage `Theme.style`: standard; stage 3 `skyway`
+  = floating platforms only, no ground; stage 4 `swarm` = ground-heavy, crawling with enemies); `validator.ts` proves it clearable (search
   bot using real physics, base kit only: run + jump, no dash/items, against the chasing ninja's pace with a
   margin, inputs only every few ticks). `track.ts` builds a whole zone up front
   (`ZONE_LAYOUT`). Current scope: one zone, dawn ("First Light", the sun rises with your

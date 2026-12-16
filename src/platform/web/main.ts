@@ -59,6 +59,8 @@ function musicFor(): string[] {
   if (app.screen === "title" || !run) return ["title"];
   if (app.screen === "gameover") return ["gameover"];
   if (run.boss) return run.boss.def.mini ? ["miniboss", "boss"] : ["boss"];
+  // Stage 4 onward (after level 3) runs to its own track.
+  if (run.zone >= 3) return [`zone-${run.theme.id}`, "late", "run"];
   return [`zone-${run.theme.id}`, "run"];
 }
 

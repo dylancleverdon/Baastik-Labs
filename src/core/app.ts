@@ -12,10 +12,10 @@ export type Screen = "title" | "run" | "pause" | "items" | "gameover" | "cleared
 
 export const TITLE_ITEMS = ["mode", "seed", "section", "difficulty", "start", "controls"] as const;
 /** Rows of the controls screen: rebindable actions, then reset and back. */
-export const CONTROL_ITEMS = ["left", "right", "up", "down", "jump", "attack", "dash", "reset", "back"] as const;
+export const CONTROL_ITEMS = ["music", "sfx", "left", "right", "up", "down", "jump", "attack", "dash", "reset", "back"] as const;
 /** Stages shown on the title screen (placeholders past the ones built). */
 export const STAGE_COUNT = 8;
-export const PAUSE_ITEMS = ["resume", "restart-section", "restart-run", "new-run", "quit"] as const;
+export const PAUSE_ITEMS = ["resume", "restart-section", "restart-run", "new-run", "settings", "quit"] as const;
 export const GAMEOVER_ITEMS = ["retry", "new", "title"] as const;
 
 /** What persists between runs (the platform stores it). */
@@ -27,6 +27,9 @@ export interface SaveData {
   difficulty?: "easy" | "hard";
   /** Fight (bosses, default) or flight (endless platforming). */
   mode?: "fight" | "flight";
+  /** Volume 0-10 for music and sound effects. */
+  volMusic?: number;
+  volSfx?: number;
 }
 
 export class App {
@@ -48,6 +51,8 @@ export class App {
   tick = 0;
   /** Action waiting for a new key on the controls screen (the platform captures the key and clears it). */
   rebinding: string | null = null;
+  /** Where the settings screen returns to. */
+  private settingsFrom: "title" | "pause" = "title";
   /** Sounds for the platform this tick. */
   events: string[] = [];
   /** Supplies fresh entropy for random seeds (platform-provided; core stays deterministic). */
@@ -110,17 +115,32 @@ export class App {
       return;
     }
     if (item === "start" && (input.confirm || input.jumpPressed)) this.startRun();
-    if (item === "controls" && input.confirm) { this.screen = "controls"; this.menuIndex = 0; this.events.push("menu"); }
+    if (item === "controls" && input.confirm) { this.settingsFrom = "title"; this.screen = "controls"; this.menuIndex = 0; this.events.push("menu"); }
   }
 
   private updateControls(input: Input): void {
     if (this.rebinding) return; // the platform is waiting for a key
-    if (input.back || input.pause) { this.screen = "title"; this.menuIndex = TITLE_ITEMS.indexOf("controls"); return; }
+    const leave = () => {
+      if (this.settingsFrom === "pause") { this.screen = "pause"; this.menuIndex = PAUSE_ITEMS.indexOf("settings"); }
+      else { this.screen = "title"; this.menuIndex = TITLE_ITEMS.indexOf("controls"); }
+    };
+    if (input.back || input.pause) return leave();
     this.nav(input, CONTROL_ITEMS.length);
-    if (!input.confirm) return;
     const item = CONTROL_ITEMS[this.menuIndex];
+    if (item === "music" || item === "sfx") {
+      const key = item === "music" ? "volMusic" : "volSfx";
+      const v = this.save[key] ?? 8;
+      const d = input.menuRight || input.confirm ? 1 : input.menuLeft ? -1 : 0;
+      if (d) {
+        this.save = { ...this.save, [key]: input.confirm && v === 10 ? 0 : Math.max(0, Math.min(10, v + d)) };
+        this.onSave(this.save);
+        this.events.push("menu");
+      }
+      return;
+    }
+    if (!input.confirm) return;
     this.events.push("menu");
-    if (item === "back") { this.screen = "title"; this.menuIndex = TITLE_ITEMS.indexOf("controls"); }
+    if (item === "back") leave();
     else if (item === "reset") this.events.push("rebind:reset");
     else { this.rebinding = item; this.events.push(`rebind:${item}`); }
   }
@@ -181,6 +201,7 @@ export class App {
       case "restart-section": run.restartSection(run.currentPiece); this.screen = "run"; break;
       case "restart-run": this.startRun(run.seed, undefined, run.startZone); break;
       case "new-run": this.startRun(seedCodeFrom(this.entropy()), undefined, 0); break;
+      case "settings": this.settingsFrom = "pause"; this.screen = "controls"; this.menuIndex = 0; break;
       case "quit": this.screen = "title"; this.menuIndex = TITLE_ITEMS.indexOf("start"); break;
     }
   }

@@ -18,7 +18,7 @@ app.entropy = () => (crypto.getRandomValues(new Uint32Array(1))[0] ^ Date.now())
 const SAVE_KEY = "concrete.save";
 try {
   const s = JSON.parse(localStorage.getItem(SAVE_KEY) ?? "null") as SaveData | null;
-  if (s && typeof s.unlocked === "number") app.save = { unlocked: s.unlocked, best: s.best ?? 0, difficulty: s.difficulty === "easy" ? "easy" : "hard", mode: s.mode === "flight" ? "flight" : "fight" };
+  if (s && typeof s.unlocked === "number") app.save = { unlocked: s.unlocked, best: s.best ?? 0, difficulty: s.difficulty === "easy" ? "easy" : "hard", mode: s.mode === "flight" ? "flight" : "fight", volMusic: s.volMusic ?? 8, volSfx: s.volSfx ?? 8 };
 } catch { /* fresh save */ }
 app.onSave = (s) => {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch { /* not persisted */ }
@@ -98,6 +98,7 @@ function frame(now: number): void {
   audio.music(musicFor());
   renderer.charStyle = dev.charStyle;
   renderer.keys = input.bindings();
+  audio.setVolumes(app.save.volMusic ?? 8, app.save.volSfx ?? 8);
   renderer.draw(app, dev.enabled ? dev.overlays : { route: false, hitboxes: false, chunkInfo: false }, { on: dev.enabled, timeScale: dev.timeScale, paused: dev.paused, replaying: !!dev.replay, fps });
   requestAnimationFrame(frame);
 }

@@ -110,12 +110,18 @@ export class Renderer {
     const ctx = this.ctx;
     ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     ctx.imageSmoothingEnabled = false;
-    if (app.screen === "title" || app.screen === "controls" || !app.run) {
+    if (app.screen === "controls" && app.run && app.run.mode !== "dead") {
+      // Settings opened from the pause menu: over the paused game.
+      this.drawRun(app.run, overlays, dev);
+      this.ctx.fillStyle = "rgba(0,0,0,0.5)";
+      this.ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      this.drawControls(app, app.tick);
+    } else if (app.screen === "title" || app.screen === "controls" || !app.run) {
       this.drawTitle(app);
     } else {
       this.drawRun(app.run, overlays, dev);
       if (app.screen === "items") this.drawItemPick(app);
-      if (app.screen === "pause") this.drawMenu("PAUSED", PAUSE_ITEMS.map((i) => ({ resume: "RESUME", "restart-section": "RESTART SECTION", "restart-run": "RESTART SEED", "new-run": "NEW RUN", quit: "QUIT TO TITLE" }[i])), app.menuIndex, app.run);
+      if (app.screen === "pause") this.drawMenu("PAUSED", PAUSE_ITEMS.map((i) => ({ resume: "RESUME", "restart-section": "RESTART SECTION", "restart-run": "RESTART SEED", "new-run": "NEW RUN", settings: "SETTINGS", quit: "QUIT TO TITLE" }[i])), app.menuIndex, app.run);
       if (app.screen === "gameover" || app.screen === "cleared") this.drawGameOver(app);
     }
     if (dev.on) this.drawDevHud(app, dev);
@@ -1181,7 +1187,7 @@ export class Renderer {
     const easy = app.save.difficulty === "easy";
     this.shadowText(flight ? "DIFFICULTY  SPEED 150 +10 PER LEVEL" : `DIFFICULTY  ${easy ? "< EASY >" : "< HARD >"}`, VIEW_W / 2, rows[M + 2], app.menuIndex === M + 2 ? theme.accent : flight ? "rgba(255,255,255,0.6)" : "#fff");
     this.shadowText("START RUN", VIEW_W / 2, rows[M + 3], app.menuIndex === M + 3 ? theme.accent : "#fff");
-    this.shadowText("CONTROLS", VIEW_W / 2, rows[M + 4], app.menuIndex === M + 4 ? theme.accent : "#fff");
+    this.shadowText("SETTINGS", VIEW_W / 2, rows[M + 4], app.menuIndex === M + 4 ? theme.accent : "#fff");
   }
 
   /** Key labels per action, supplied by the platform input each frame. */
@@ -1191,20 +1197,22 @@ export class Renderer {
     const ctx = this.ctx;
     const accent = THEMES[0].accent;
     ctx.fillStyle = "rgba(0,0,0,0.55)";
-    ctx.fillRect(VIEW_W / 2 - 130, 104, 260, 160);
+    ctx.fillRect(VIEW_W / 2 - 130, 100, 260, 168);
     ctx.textAlign = "left";
     ctx.font = "bold 10px monospace";
-    const names: Record<string, string> = { left: "MOVE LEFT", right: "MOVE RIGHT", up: "UP / AIM UP", down: "DOWN / FAST-FALL", jump: "JUMP", attack: "ATTACK", dash: "DASH", reset: "RESET TO DEFAULTS", back: "BACK" };
+    const vol = (v: number | undefined) => { const n = v ?? 8; return "■".repeat(n) + "□".repeat(10 - n); };
+    const vals: Record<string, string> = { ...this.keys, music: vol(app.save.volMusic), sfx: vol(app.save.volSfx) };
+    const names: Record<string, string> = { music: "MUSIC VOLUME", sfx: "SOUND VOLUME", left: "MOVE LEFT", right: "MOVE RIGHT", up: "UP / AIM UP", down: "DOWN / FAST-FALL", jump: "JUMP", attack: "ATTACK", dash: "DASH", reset: "RESET TO DEFAULTS", back: "BACK" };
     CONTROL_ITEMS.forEach((item, i) => {
-      const y = 118 + i * 14;
+      const y = 112 + i * 14;
       const sel = app.menuIndex === i;
       if (sel) { ctx.fillStyle = "#fff"; ctx.fillRect(VIEW_W / 2 - 126, y - 9, 2, 12); }
       const col = sel ? accent : "#fff";
       this.shadowText(names[item], VIEW_W / 2 - 118, y, col);
-      if (item in this.keys) {
+      if (item in vals) {
         const waiting = app.rebinding === item;
         ctx.textAlign = "right";
-        this.shadowText(waiting ? (Math.floor(t / 15) % 2 ? "PRESS A KEY" : "") : this.keys[item], VIEW_W / 2 + 122, y, col);
+        this.shadowText(waiting ? (Math.floor(t / 15) % 2 ? "PRESS A KEY" : "") : vals[item], VIEW_W / 2 + 122, y, col);
         ctx.textAlign = "left";
       }
     });

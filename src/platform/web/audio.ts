@@ -30,6 +30,17 @@ export class WebAudio {
     return this.ctx;
   }
 
+  /** Player volume settings, 0-10 each. */
+  setVolumes(music: number, sfx: number): void {
+    const m = 0.85 * Math.max(0, Math.min(10, music)) / 10;
+    this.sfxVolume = 0.6 * Math.max(0, Math.min(10, sfx)) / 10;
+    if (m === this.musicVolume) return;
+    this.musicVolume = m;
+    const cur = this.current?.el;
+    if (cur && !this.fading.some((f) => f.el === cur)) cur.volume = m;
+    for (const f of this.fading) if (f.el === cur) f.to = m;
+  }
+
   /** Seconds a crossfade between two songs takes. */
   fadeSeconds = 2;
   private fading: { el: HTMLAudioElement; from: number; to: number; t0: number }[] = [];

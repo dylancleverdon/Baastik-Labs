@@ -10,7 +10,7 @@ import { createTuning, type Tuning } from "./tuning";
  */
 export type Screen = "title" | "run" | "pause" | "items" | "gameover" | "cleared" | "controls";
 
-export const TITLE_ITEMS = ["seed", "section", "difficulty", "start", "controls"] as const;
+export const TITLE_ITEMS = ["mode", "seed", "section", "difficulty", "start", "controls"] as const;
 /** Rows of the controls screen: rebindable actions, then reset and back. */
 export const CONTROL_ITEMS = ["left", "right", "up", "down", "jump", "attack", "dash", "reset", "back"] as const;
 /** Stages shown on the title screen (placeholders past the ones built). */
@@ -25,6 +25,8 @@ export interface SaveData {
   best: number;
   /** Easy: run speed 150. Hard (default): 190. */
   difficulty?: "easy" | "hard";
+  /** Fight (bosses, default) or flight (endless platforming). */
+  mode?: "fight" | "flight";
 }
 
 export class App {
@@ -65,8 +67,10 @@ export class App {
 
   startRun(seed?: string, choices?: Choice[], startZone = this.startZone): void {
     const s = normalizeSeed(seed ?? this.seedText) || seedCodeFrom(this.entropy());
-    this.tuning.runSpeed = this.save.difficulty === "easy" ? 150 : 190;
-    this.run = new Run({ seed: s, cls: this.cls, choices, startZone: Math.min(startZone, this.save.unlocked), library: this.library }, this.tuning);
+    const flight = this.save.mode === "flight";
+    // Flight starts at 150 and speeds up 10 per level cleared; fight uses the difficulty setting.
+    this.tuning.runSpeed = flight || this.save.difficulty === "easy" ? 150 : 190;
+    this.run = new Run({ seed: s, cls: this.cls, choices, startZone: flight ? 0 : Math.min(startZone, this.save.unlocked), library: this.library, mode: flight ? "flight" : "fight" }, this.tuning);
     this.screen = "run";
     this.events.push("start");
   }
@@ -86,7 +90,12 @@ export class App {
       if (input.menuLeft || input.menuRight) this.events.push("menu");
       if (input.confirm) return this.startRun();
     }
-    if (item === "difficulty" && (input.menuLeft || input.menuRight || input.confirm)) {
+    if (item === "mode" && (input.menuLeft || input.menuRight || input.confirm)) {
+      this.save = { ...this.save, mode: this.save.mode === "flight" ? "fight" : "flight" };
+      this.onSave(this.save);
+      this.events.push("menu");
+    }
+    if (item === "difficulty" && this.save.mode !== "flight" && (input.menuLeft || input.menuRight || input.confirm)) {
       this.save = { ...this.save, difficulty: this.save.difficulty === "easy" ? "hard" : "easy" };
       this.onSave(this.save);
       this.events.push("menu");

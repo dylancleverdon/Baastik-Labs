@@ -40,7 +40,12 @@ export interface Piece {
  * The zone's running order. For now: dawn chunks straight into the boss. Mini-boss arenas
  * ("mini") are supported and can be put back in here.
  */
-export const ZONE_LAYOUT: readonly ("chunk" | "mini" | "boss")[] = ["chunk", "chunk", "chunk", "chunk", "chunk", "chunk", "chunk", "chunk", "chunk", "chunk", "boss"];
+export type Layout = readonly ("chunk" | "mini" | "boss")[];
+export const ZONE_LAYOUT: Layout = ["chunk", "chunk", "chunk", "chunk", "chunk", "chunk", "chunk", "chunk", "chunk", "chunk", "boss"];
+/** Flight mode: platforming only, levels flow straight into each other. */
+export const FLIGHT_LAYOUT: Layout = ["chunk", "chunk", "chunk", "chunk", "chunk", "chunk", "chunk", "chunk", "chunk", "chunk"];
+/** Fight mode: a short stretch of platforming, then the boss. */
+export const FIGHT_LAYOUT: Layout = ["chunk", "chunk", "boss"];
 
 /** The ninja's pace. `pace` scales it with your run speed (difficulty), relative to 150. */
 export function zoneSpeed(zone: number, index: number, mods: ZoneMods, pace = 1): number {
@@ -116,6 +121,8 @@ function arenaChunk(startHeight: number, zone = 0): Chunk {
 
 export class Track implements TileQuery {
   pieces: Piece[] = [];
+  /** What each zone is made of (set per game mode). */
+  layout: Layout = ZONE_LAYOUT;
   private cache = 0;
 
   get endCol(): number {
@@ -157,7 +164,7 @@ export class Track implements TileQuery {
     const zoneSeed = mix(runSeed, zone, themeIndex, Math.round(mods.difficulty * 100));
     const pickRng = new Rng(mix(zoneSeed, 404));
     const used = new Set<string>();
-    ZONE_LAYOUT.forEach((kind, index) => {
+    this.layout.forEach((kind, index) => {
       const startCol = this.endCol;
       const startHeight = this.endHeight;
       const scrollSpeed = zoneSpeed(zone, index, mods, tuning.runSpeed / 150);

@@ -9,7 +9,7 @@ import { THEMES, type Theme } from "./themes";
 import { chunkHash, makeChunk, setGround, Tile, type Chunk, type EnemyKind } from "./tiles";
 import { validateChunk } from "./validator";
 import { marginFor } from "./generator";
-import { ARENA_FLOOR, Track, type Piece, type ZoneMods } from "./track";
+import { ARENA_FLOOR, FIGHT_LAYOUT, FLIGHT_LAYOUT, Track, type Piece, type ZoneMods } from "./track";
 import type { Tuning } from "./tuning";
 
 export type PlayerClass = "blade" | "ranger";
@@ -71,7 +71,11 @@ export interface RunConfig {
   /** Curated chunks to mix in, and the share of chunk slots that try the library first. */
   library?: ChunkLibrary;
   libraryShare?: number;
+  /** "fight": bosses with a little platforming between; "flight": endless platforming only. */
+  mode?: GameMode;
 }
+
+export type GameMode = "fight" | "flight";
 
 export interface DevFlags {
   god: boolean;
@@ -166,6 +170,9 @@ export class Run {
    * picks will go); before that, doors lead on to the next zone.
    */
   zoneLimit = Infinity;
+  gameMode?: GameMode;
+  /** Flight mode: the zone whose successor has already been built (levels flow seamlessly). */
+  private flightBuilt = -1;
   /** Items taken this run, and the three on offer after a boss. */
   items: ItemId[] = [];
   offers: ItemId[] = [];
@@ -198,6 +205,9 @@ export class Run {
     this.themeIndex = this.zone % THEMES.length;
     this.theme = THEMES[this.themeIndex];
     this.mods = { difficulty: 0, speed: 0, scoreMult: 1 + this.zone * 0.25 };
+    this.gameMode = cfg.mode;
+    if (cfg.mode === "flight") this.track.layout = FLIGHT_LAYOUT;
+    if (cfg.mode === "fight") this.track.layout = FIGHT_LAYOUT;
     this.track.buildZone(this.seedNum, this.zone, this.theme, this.themeIndex, this.mods, tuning, this.library, this.libraryShare);
     this.zoneEndX = this.track.endCol * TILE;
     const h = this.track.pieces[0].chunk.startHeight;
@@ -267,6 +277,7 @@ export class Run {
     }
 
     this.updateCamera();
+    this.updateFlight();
     if (this.pendingSpawn) {
       if (--this.pendingSpawn.ticks <= 0) this.finishRespawn();
     } else this.updatePlayer(input);
@@ -797,6 +808,26 @@ export class Run {
 
   /** Doors are the older branching design; off by default (items + linear sections instead). */
   useDoors = false;
+
+  /**
+   * Flight mode: near the end of a level the next one is laid on seamlessly. Clearing a level
+   * hands you a power-up and makes you 10 faster (the ninja's pace scales with you).
+   */
+  private updateFlight(): void {
+    if (this.gameMode !== "flight" || this.flightBuilt === this.zone) return;
+    if (this.player.body.x < this.zoneEndX - VIEW_W * 1.2) return;
+    this.flightBuilt = this.zone;
+    this.tuning.runSpeed += 10;
+    const pick = rollOffers(mix(this.seedNum, this.zone, 555), this.items)[0];
+    if (pick) this.addItem(pick);
+    const keepChaser = this.chaserX;
+    this.unlocked = Math.max(this.unlocked, this.zone + 1);
+    this.advanceZone();
+    this.chaserX = keepChaser;
+    const name = pick ? ITEMS.find((i) => i.id === pick)?.name : "";
+    this.showMessage(`${this.theme.name}  ·  SPEED ${this.tuning.runSpeed}${name ? "  ·  " + name : ""}`, 180);
+    this.events.push("item");
+  }
 
   private advanceZone(): void {
     this.chaserX = this.player.body.x - 150;

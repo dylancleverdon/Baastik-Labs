@@ -1144,19 +1144,23 @@ export class Renderer {
     const unlocked = Math.min(STAGE_COUNT, app.save.unlocked + 1);
     const stage = Math.min(app.startZone, app.save.unlocked);
     if (app.screen === "controls") return this.drawControls(app, t);
-    const rows = [122, 144, 166, 188, 206];
+    // Rows: mode, seed, stage, difficulty, start, controls.
+    const rows = [114, 132, 152, 172, 192, 210];
+    const M = 1; // offset of the old rows (mode was added on top)
     ctx.font = "bold 11px monospace";
     rows.forEach((y, i) => {
       if (app.menuIndex !== i) return;
       ctx.fillStyle = "rgba(0,0,0,0.75)";
-      ctx.fillRect(VIEW_W / 2 - 120, y - 11, 240, i === 1 ? 20 : 15);
+      ctx.fillRect(VIEW_W / 2 - 120, y - 11, 240, i === 2 ? 20 : 15);
       ctx.fillStyle = theme.accent;
-      ctx.fillRect(VIEW_W / 2 - 120, y - 11, 2, i === 1 ? 20 : 15);
+      ctx.fillRect(VIEW_W / 2 - 120, y - 11, 2, i === 2 ? 20 : 15);
     });
-    const seedSel = app.menuIndex === 0;
-    this.shadowText(`SEED  [${app.seedText ? app.seedText.padEnd(8, " ") : "RANDOM  "}]${seedSel && Math.floor(t / 20) % 2 ? "_" : " "}`, VIEW_W / 2, rows[0], seedSel ? theme.accent : "#fff");
+    const flight = app.save.mode === "flight";
+    this.shadowText(`MODE  ${flight ? "< FLIGHT >" : "< FIGHT >"}`, VIEW_W / 2, rows[0], app.menuIndex === 0 ? theme.accent : "#fff");
+    const seedSel = app.menuIndex === M;
+    this.shadowText(`SEED  [${app.seedText ? app.seedText.padEnd(8, " ") : "RANDOM  "}]${seedSel && Math.floor(t / 20) % 2 ? "_" : " "}`, VIEW_W / 2, rows[M], seedSel ? theme.accent : "#fff");
     for (let i = 0; i < STAGE_COUNT; i++) {
-      const bx = VIEW_W / 2 - 94 + i * 24, by = rows[1] - 9;
+      const bx = VIEW_W / 2 - 94 + i * 24, by = rows[M + 1] - 9;
       const open = i < unlocked;
       const cur = i === stage;
       ctx.fillStyle = open ? (cur ? "#ffffff" : "rgba(255,255,255,0.35)") : "rgba(120,120,120,0.35)";
@@ -1175,9 +1179,9 @@ export class Renderer {
     }
     ctx.font = "bold 11px monospace";
     const easy = app.save.difficulty === "easy";
-    this.shadowText(`DIFFICULTY  ${easy ? "< EASY >" : "< HARD >"}`, VIEW_W / 2, rows[2], app.menuIndex === 2 ? theme.accent : "#fff");
-    this.shadowText("START RUN", VIEW_W / 2, rows[3], app.menuIndex === 3 ? theme.accent : "#fff");
-    this.shadowText("CONTROLS", VIEW_W / 2, rows[4], app.menuIndex === 4 ? theme.accent : "#fff");
+    this.shadowText(flight ? "DIFFICULTY  SPEED 150 +10 PER LEVEL" : `DIFFICULTY  ${easy ? "< EASY >" : "< HARD >"}`, VIEW_W / 2, rows[M + 2], app.menuIndex === M + 2 ? theme.accent : flight ? "rgba(255,255,255,0.6)" : "#fff");
+    this.shadowText("START RUN", VIEW_W / 2, rows[M + 3], app.menuIndex === M + 3 ? theme.accent : "#fff");
+    this.shadowText("CONTROLS", VIEW_W / 2, rows[M + 4], app.menuIndex === M + 4 ? theme.accent : "#fff");
   }
 
   /** Key labels per action, supplied by the platform input each frame. */

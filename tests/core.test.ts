@@ -242,3 +242,28 @@ describe("run", () => {
     expect(run.mode).toBe("dead");
   });
 });
+
+describe("game modes", () => {
+  it("flight: levels flow into each other, each one faster with a free power-up", () => {
+    const t = createTuning();
+    const run = new Run({ seed: "FLY", cls: "blade", mode: "flight" }, t);
+    run.dev.god = true;
+    run.countdown = 0;
+    expect(run.track.pieces.some((p) => p.kind === "arena")).toBe(false);
+    for (let lvl = 1; lvl <= 2; lvl++) {
+      const b = run.player.body;
+      b.x = run.zoneEndX - 300;
+      b.y = 0;
+      for (let i = 0; i < 30; i++) run.update(emptyInput());
+      expect(run.zone).toBe(lvl);
+      expect(t.runSpeed).toBe(150 + 10 * lvl);
+      expect(run.items.length).toBe(lvl);
+    }
+    expect(run.mode).toBe("run");
+  });
+
+  it("fight: a short stretch of platforming, then the boss", () => {
+    const run = new Run({ seed: "FIGHT", cls: "blade", mode: "fight" }, createTuning());
+    expect(run.track.pieces.map((p) => p.kind)).toEqual(["chunk", "chunk", "arena"]);
+  });
+});

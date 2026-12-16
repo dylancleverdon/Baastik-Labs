@@ -1267,7 +1267,7 @@ export class Renderer {
     }
     ctx.font = "bold 11px monospace";
     const easy = app.save.difficulty === "easy";
-    this.shadowText(flight ? "DIFFICULTY  SPEED 150 +10 PER LEVEL" : `DIFFICULTY  ${easy ? "< EASY >" : "< HARD >"}`, VIEW_W / 2, rows[M + 2], app.menuIndex === M + 2 ? theme.accent : flight ? "rgba(255,255,255,0.6)" : "#fff");
+    this.shadowText(flight ? "DIFFICULTY  -" : `DIFFICULTY  ${easy ? "< EASY >" : "< HARD >"}`, VIEW_W / 2, rows[M + 2], app.menuIndex === M + 2 ? theme.accent : flight ? "rgba(255,255,255,0.6)" : "#fff");
     this.shadowText("START RUN", VIEW_W / 2, rows[M + 3], app.menuIndex === M + 3 ? theme.accent : "#fff");
     this.shadowText("SETTINGS", VIEW_W / 2, rows[M + 4], app.menuIndex === M + 4 ? theme.accent : "#fff");
   }

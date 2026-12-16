@@ -162,6 +162,15 @@ export class Track implements TileQuery {
       const startHeight = this.endHeight;
       const scrollSpeed = zoneSpeed(zone, index, mods, tuning.runSpeed / 150);
       const difficulty = zoneDifficulty(zone, index, mods);
+      if (kind === "chunk" && index === 0) {
+        // Every level opens on a flat run: room to get going before anything is asked of you.
+        const chunk = makeChunk(CHUNK_WIDTH, startHeight);
+        for (let col = 0; col < CHUNK_WIDTH; col++) setGround(chunk, col, startHeight);
+        chunk.endHeight = startHeight;
+        const validation = validateChunk(chunk, tuning, { scrollSpeed, marginPx: marginFor(difficulty) });
+        this.pieces.push({ kind: "chunk", startCol, chunk, zone, index, scrollSpeed, difficulty, built: { chunk, seed: 0, attempt: 0, validation, rejected: 0 } });
+        return;
+      }
       if (kind === "chunk") {
         const lib = library && !theme.style && pickRng.chance(libraryShare) ? this.pickLibrary(library, startHeight, difficulty, scrollSpeed, tuning, pickRng, used) : null;
         if (lib) {
@@ -172,7 +181,7 @@ export class Track implements TileQuery {
           });
           return;
         }
-        const built = buildChunk(mix(zoneSeed, index), { width: CHUNK_WIDTH, difficulty, scrollSpeed, startHeight, style: theme.style }, tuning);
+        const built = buildChunk(mix(zoneSeed, index), { width: CHUNK_WIDTH, difficulty, scrollSpeed, startHeight, style: theme.style, slopes: zone >= 1 }, tuning);
         this.pieces.push({ kind: "chunk", startCol, chunk: built.chunk, zone, index, scrollSpeed, difficulty, built });
       } else {
         const chunk = arenaChunk(startHeight, zone);

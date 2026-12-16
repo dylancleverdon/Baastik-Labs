@@ -1,5 +1,5 @@
 import { DT, ROWS, TILE } from "./constants";
-import { Tile, type TileQuery } from "./tiles";
+import { isSlope, Tile, type TileQuery } from "./tiles";
 import type { Tuning } from "./tuning";
 
 /**
@@ -31,6 +31,8 @@ export interface Body {
   glide: boolean;
   /** Ticks left of ignoring one-way platforms (after dropping through). */
   dropTicks: number;
+  /** On a slope: downhill direction (-1 / 1), else 0. */
+  slope: number;
 }
 
 export interface Controls {
@@ -58,7 +60,7 @@ export function makeBody(x: number, y: number): Body {
   return {
     x, y, w: PLAYER_W, h: PLAYER_H, vx: 0, vy: 0, onGround: false, facing: 1,
     coyote: 0, buffer: 0, jumpCuttable: false, dashTicks: 0, dashCooldown: 0, dashesLeft: 1, airJumpsLeft: 0,
-    maxDashes: 1, maxAirJumps: 0, glide: false, dropTicks: 0,
+    maxDashes: 1, maxAirJumps: 0, glide: false, dropTicks: 0, slope: 0,
   };
 }
 
@@ -68,6 +70,23 @@ export function cloneBody(b: Body): Body {
 
 function approach(v: number, target: number, step: number): number {
   return v < target ? Math.min(v + step, target) : Math.max(v - step, target);
+}
+
+/**
+ * Slopes: the surface under the body's centre, if it stands on (or just in) a slope tile.
+ * Returns [surfaceY, downhillDir] or null.
+ */
+function slopeUnder(b: Body, world: TileQuery, reach: number, sink = 10): [number, number] | null {
+  const cx = b.x + b.w / 2, bottom = b.y + b.h;
+  const col = Math.floor(cx / TILE);
+  const lx = cx - col * TILE;
+  for (let r = Math.floor((bottom - sink) / TILE); r <= Math.floor((bottom + reach) / TILE); r++) {
+    const t = world.tileAt(col, r);
+    if (!isSlope(t)) continue;
+    const surf = r * TILE + (t === Tile.SlopeUp ? TILE - lx : lx);
+    if (bottom >= surf - reach && bottom <= surf + sink) return [surf, t === Tile.SlopeUp ? -1 : 1];
+  }
+  return null;
 }
 
 function blocksSide(t: Tile): boolean {
@@ -99,7 +118,10 @@ export function touchesSpikes(b: Body, world: TileQuery): boolean {
 
 function moveX(b: Body, dx: number, world: TileQuery): boolean {
   b.x += dx;
-  const r0 = Math.floor(b.y / TILE), r1 = Math.floor((b.y + b.h - 0.001) / TILE);
+  const r0 = Math.floor(b.y / TILE);
+  // A lip of a few px at your feet (the top of a slope) is stepped over, not a wall.
+  let r1 = Math.floor((b.y + b.h - 0.001) / TILE);
+  if (b.onGround && r1 * TILE > b.y + b.h - 7) r1--;
   if (dx > 0) {
     const c = Math.floor((b.x + b.w - 0.001) / TILE);
     for (let r = r0; r <= r1; r++) if (blocksSide(world.tileAt(c, r))) {
@@ -127,7 +149,8 @@ function moveY(b: Body, dy: number, world: TileQuery): number {
     for (let c = c0; c <= c1; c++) {
       const t = world.tileAt(c, r);
       const top = r * TILE;
-      if (t === Tile.Solid || (t === Tile.OneWay && b.dropTicks <= 0 && prevBottom <= top + 0.01)) {
+      // Solid tucked under a slope tile isn't floor: the slope's surface is (see slopeUnder).
+      if ((t === Tile.Solid && !isSlope(world.tileAt(c, r - 1))) || (t === Tile.OneWay && b.dropTicks <= 0 && prevBottom <= top + 0.01)) {
         b.y = top - b.h;
         return 1;
       }
@@ -229,7 +252,8 @@ export function stepBody(b: Body, c: Controls, t: Tuning, world: TileQuery): Ste
     } else {
       accel = c.moveX === 0 ? t.airDrag : Math.sign(b.vx) === -c.moveX ? t.airTurnAccel : t.airAccel;
     }
-    b.vx = approach(b.vx, target, accel * DT);
+    // On a slope with no input there is no grip: the slide below takes over.
+    if (!(b.slope !== 0 && b.onGround && c.moveX === 0)) b.vx = approach(b.vx, target, accel * DT);
 
     if (canJump) {
       b.vy = -t.jumpVelocity;
@@ -270,12 +294,27 @@ export function stepBody(b: Body, c: Controls, t: Tuning, world: TileQuery): Ste
     if (b.glide && c.jumpHeld && b.vy > maxFall) b.vy = Math.max(maxFall, b.vy - 1600 * DT);
   }
 
+  // Standing still on a slope: you start slipping downhill.
+  if (b.slope !== 0 && b.onGround && c.moveX === 0 && b.dashTicks <= 0) {
+    b.vx += b.slope * t.slopeSlide * DT;
+    b.vx = Math.max(-t.slopeSlideMax, Math.min(t.slopeSlideMax, b.vx));
+  }
   if (moveX(b, b.vx * DT, world)) {
     b.vx = 0;
     ev.hitWall = true;
   }
   const wasGround = b.onGround;
-  const ry = moveY(b, b.vy * DT, world);
+  let ry = moveY(b, b.vy * DT, world);
+  // Slopes: stand on the diagonal surface (sticking to it on the way down when grounded).
+  b.slope = 0;
+  if (b.vy >= 0 || ry === 1) {
+    const sl = slopeUnder(b, world, wasGround ? 8 : 0, 10 + Math.max(0, b.vy) * DT);
+    if (sl && (ry !== 1 || sl[0] < b.y + b.h)) {
+      b.y = sl[0] - b.h;
+      ry = 1;
+      b.slope = sl[1];
+    }
+  }
   if (ry === 1) {
     b.vy = 0;
     b.onGround = true;

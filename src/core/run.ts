@@ -243,8 +243,19 @@ export class Run {
 
   // ---------------------------------------------------------------- update
 
+  /** Ticks left of the 3-2-1 countdown at the start of a run (nothing moves meanwhile). */
+  countdown = 180;
+
   update(input: Input): void {
     this.events.length = 0;
+    if (this.countdown > 0) {
+      const n = Math.ceil(this.countdown / 60);
+      if (this.countdown % 60 === 0) { this.showMessage(String(n), 60); this.events.push("count"); }
+      this.countdown--;
+      if (this.messageTicks > 0) this.messageTicks--;
+      if (this.countdown === 0) { this.showMessage("GO!", 45); this.events.push("go"); }
+      return;
+    }
     this.tick++;
     if (this.messageTicks > 0) this.messageTicks--;
     if (this.shake > 0) this.shake--;
@@ -834,6 +845,7 @@ export class Run {
   /** Map builder playtest: just this chunk (then a flat run-out), looping, at a given speed. */
   static practice(chunk: Chunk, scrollSpeed: number, difficulty: number, cls: PlayerClass, tuning: Tuning): Run {
     const run = new Run({ seed: "EDITOR", cls }, tuning);
+    run.countdown = 0;
     const validation = validateChunk(chunk, tuning, { scrollSpeed, marginPx: marginFor(difficulty) });
     const piece: Piece = {
       kind: "chunk", startCol: 0, chunk, zone: 0, index: 0, scrollSpeed, difficulty,
@@ -881,6 +893,7 @@ export class Run {
 
   /** Jump forward to a later section of this seed (builds zones along the default doors). */
   skipToSection(zone: number, index: number): void {
+    this.countdown = 0;
     let guard = 0;
     while (this.zone < zone && guard++ < 20) {
       if (!this.boss && this.mode !== "choice") {

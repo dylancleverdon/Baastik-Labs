@@ -33,7 +33,7 @@ npm run dev         # local server with rebuild on change (http://localhost:8000
   = floating platforms only, no ground; stage 4 `swarm` = ground-heavy, crawling with enemies); `validator.ts` proves it clearable (search
   bot using real physics, base kit only: run + jump, no dash/items, against the chasing ninja's pace with a
   margin, inputs only every few ticks). `track.ts` builds a whole zone up front
-  (`ZONE_LAYOUT`, 10 chunks then the boss). Bosses 2+ have tall arenas (`chunk.sky` rows above the screen, `camY` follows you up), more/stronger weak points (2,3,4,4,5 hits), moving ones from boss 3, own bullet patterns; the last boss is a full tower. Difficulty: Easy run speed 150, Hard 190 (ninja pace scales, capped at 80% of run speed). Current scope: one zone, dawn ("First Light", the sun rises with your
+  (`ZONE_LAYOUT`, 10 chunks then the boss; chunk 0 of every level is flat). Level 2+ has slopes (`Tile.SlopeUp/SlopeDown`, handled in `body.ts`; standing still slides you downhill). Runs open with a 3-2-1-GO countdown (`Run.countdown`). Bosses 2+ have tall arenas (`chunk.sky` rows above the screen, `camY` follows you up), more/stronger weak points (2,3,4,4,5 hits), moving ones from boss 3, own bullet patterns; the last boss is a full tower. Difficulty: Easy run speed 150, Hard 190 (ninja pace scales, capped at 80% of run speed). Current scope: one zone, dawn ("First Light", the sun rises with your
   progress), chunks straight into the boss; `Run.zoneLimit` = 1, so beating the boss clears the
   run (item picks will go there). Mini-boss arenas and doors to further zones are built but unused.
 - Look: **greyscale only**; the one colour is the red of boss weak points. Pure black is reserved

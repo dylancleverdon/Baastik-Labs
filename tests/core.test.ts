@@ -163,7 +163,7 @@ describe("run", () => {
     play(b, 900, bot);
     expect(a.stateHash()).toBe(b.stateHash());
     const c = new Run({ seed: "OTHER", cls: "blade" }, tuning);
-    expect(chunkHash(c.track.pieces[0].chunk)).not.toBe(chunkHash(a.track.pieces[0].chunk));
+    expect(chunkHash(c.track.pieces[1].chunk)).not.toBe(chunkHash(a.track.pieces[1].chunk));
   });
 
   function beatBoss(run: Run) {

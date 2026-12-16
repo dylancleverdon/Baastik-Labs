@@ -12,6 +12,8 @@ export interface GenParams {
   startHeight: number;
   /** standard rooftops, "skyway" (floating platforms only, no ground), "swarm" (ground-heavy, crawling with enemies). */
   style?: GenStyle;
+  /** Level 2 on: diagonal ramps (you slip down them if you stand still). */
+  slopes?: boolean;
 }
 
 export type GenStyle = "standard" | "skyway" | "swarm";
@@ -20,7 +22,7 @@ const MIN_H = 2;
 const MAX_H = 8;
 const EDGE = 5;
 
-type Feature = "run" | "gap" | "step" | "spikes" | "floaters" | "pillar";
+type Feature = "run" | "gap" | "step" | "spikes" | "floaters" | "pillar" | "ramp";
 
 /** Lay out one chunk from the seed. Pure: same seed and params give the same chunk. */
 export function generateChunk(seed: number, p: GenParams): Chunk {
@@ -48,6 +50,7 @@ export function generateChunk(seed: number, p: GenParams): Chunk {
           ["spikes", 0.25],
           ["floaters", 0.1],
           ["pillar", 0.4],
+          ["ramp", p.slopes ? 1.6 : 0],
         ])
       : rng.weighted<Feature>([
           ["run", last === "run" ? 0.4 : 1.2],
@@ -56,6 +59,7 @@ export function generateChunk(seed: number, p: GenParams): Chunk {
           ["spikes", 0.4 + d],
           ["floaters", 0.3 + d * 0.9],
           ["pillar", 0.3 + d * 0.5],
+          ["ramp", p.slopes ? 1.8 : 0],
         ]);
     last = f;
     switch (f) {
@@ -78,6 +82,20 @@ export function generateChunk(seed: number, p: GenParams): Chunk {
         for (let i = 0; i < w; i++) setGround(c, col++, 0);
         const dh = w >= 4 ? rng.int(-2, 0) : rng.int(-2, d > 0.5 ? 2 : 1);
         h = clampH(h + dh);
+        flat(Math.min(room(), 2));
+        break;
+      }
+      case "ramp": {
+        // A diagonal run of 2-4 rows up or down, one row per column.
+        const n = Math.min(room() - 1, rng.int(2, 4));
+        if (n < 2) { flat(room()); break; }
+        const up = h + n <= MAX_H && (h - n < MIN_H || rng.chance(0.5));
+        for (let k = 0; k < n; k++) {
+          if (up) { setGround(c, col, h + k); setChunkTile(c, col, ROWS - (h + k) - 1, Tile.SlopeUp); }
+          else { setGround(c, col, h - k - 1); setChunkTile(c, col, ROWS - (h - k), Tile.SlopeDown); }
+          col++;
+        }
+        h = up ? h + n : h - n;
         flat(Math.min(room(), 2));
         break;
       }

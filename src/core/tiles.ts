@@ -6,6 +6,14 @@ export const enum Tile {
   Spike = 2,
   /** Jump-through platform: solid only from above. */
   OneWay = 3,
+  /** Diagonal ground rising to the right (surface from bottom-left to top-right). */
+  SlopeUp = 4,
+  /** Diagonal ground falling to the right (surface from top-left to bottom-right). */
+  SlopeDown = 5,
+}
+
+export function isSlope(t: Tile): boolean {
+  return t === Tile.SlopeUp || t === Tile.SlopeDown;
 }
 
 export type EnemyKind = "walker" | "drone";

@@ -5,6 +5,9 @@
  */
 export interface Tuning {
   runSpeed: number;
+  /** Downhill pull when you stand still on a slope (px/s²) and its top speed. */
+  slopeSlide: number;
+  slopeSlideMax: number;
   groundAccel: number;
   groundTurnAccel: number;
   groundDecel: number;
@@ -50,6 +53,8 @@ export interface Tuning {
 
 export const DEFAULT_TUNING: Readonly<Tuning> = {
   runSpeed: 150,
+  slopeSlide: 520,
+  slopeSlideMax: 150,
   groundAccel: 1900,
   groundTurnAccel: 3200,
   groundDecel: 2400,

@@ -490,10 +490,21 @@ export class Renderer {
       for (let r = Math.min(0, Math.floor(run.camY / TILE) - 1); r < ROWS; r++) {
         const t = tr.tileAt(c, r);
         const y = r * TILE;
+        if (t === Tile.SlopeUp || t === Tile.SlopeDown) {
+          // Diagonal roof: a solid black wedge with a thin lit edge along the slope.
+          ctx.fillStyle = "#000";
+          ctx.beginPath();
+          if (t === Tile.SlopeUp) { ctx.moveTo(x, y + TILE + 0.5); ctx.lineTo(x + TILE + 0.5, y); ctx.lineTo(x + TILE + 0.5, y + TILE + 0.5); }
+          else { ctx.moveTo(x, y); ctx.lineTo(x + TILE + 0.5, y + TILE + 0.5); ctx.lineTo(x, y + TILE + 0.5); }
+          ctx.closePath();
+          ctx.fill();
+          continue;
+        }
         if (t === Tile.Solid) {
           ctx.fillStyle = "#000";
           ctx.fillRect(x, y, TILE + 0.5, TILE + 0.5);
-          const roof = tr.tileAt(c, r - 1) !== Tile.Solid && tr.tileAt(c, r - 1) !== Tile.Spike;
+          const above = tr.tileAt(c, r - 1);
+          const roof = above !== Tile.Solid && above !== Tile.Spike && above !== Tile.SlopeUp && above !== Tile.SlopeDown;
           // Texture in near-black greys (the silhouette still reads as solid black).
           if (roof) {
             // Roof slab: a cap seam just under the surface, with joints every other tile.
@@ -1045,10 +1056,20 @@ export class Renderer {
     }
     if (run.messageTicks > 0 && run.mode !== "dead") {
       const a = Math.min(1, run.messageTicks / 20);
-      ctx.font = "bold 18px monospace";
+      const counting = run.countdown > 0 || run.message === "GO!";
+      ctx.font = counting ? "bold 56px monospace" : "bold 18px monospace";
       ctx.textAlign = "center";
-      ctx.globalAlpha = a;
-      this.glitchText(run.message, VIEW_W / 2, 92, run.theme.accent, run.theme.accent2, t);
+      ctx.globalAlpha = counting ? 1 : a;
+      if (counting) {
+        // Big 3-2-1-GO!, each number swelling in as it appears.
+        const k = run.countdown > 0 ? 1 + ((run.countdown % 60) / 60) * 0.35 : 1;
+        ctx.save();
+        ctx.translate(VIEW_W / 2, 120);
+        ctx.scale(k, k);
+        ctx.fillStyle = "#000";
+        ctx.fillText(run.message, 0, 20);
+        ctx.restore();
+      } else this.glitchText(run.message, VIEW_W / 2, 92, run.theme.accent, run.theme.accent2, t);
       ctx.globalAlpha = 1;
     }
   }

@@ -5,7 +5,7 @@ import type { Choice, ChunkRecord, RatingEvent } from "../../core/run";
 import { THEMES } from "../../core/themes";
 import { ZONE_LAYOUT } from "../../core/track";
 import { DEFAULT_TUNING, type Tuning } from "../../core/tuning";
-import type { Overlays } from "./render";
+import { Renderer, type Overlays } from "./render";
 
 /**
  * Beta tooling, toggled with ` (backquote). Slow motion, frame step, practice any section of
@@ -18,7 +18,7 @@ export class DevPanel {
   timeScale = 1;
   paused = false;
   /** Which player model to draw (A-D); kept even with the panel closed. */
-  charStyle = Math.max(0, Math.min(3, parseInt(localStorage.getItem("concrete.char") ?? "0", 10) || 0));
+  charStyle = Math.max(0, Math.min(7, parseInt(localStorage.getItem("concrete.char") ?? "0", 10) || 0));
   stepRequests = 0;
   overlays: Overlays = { route: false, hitboxes: false, chunkInfo: false };
   ratings: RatingEvent[] = [];
@@ -318,7 +318,7 @@ export class DevPanel {
 
     h("h4", "Character model (beta: pick one)");
     const cm = h("div");
-    ["A · Hooded", "B · Courier", "C · Capsule", "D · Athlete"].forEach((label, i) =>
+    Renderer.CHAR_STYLES.forEach((label, i) =>
       button(label, () => { this.charStyle = i; localStorage.setItem("concrete.char", String(i)); this.refresh(); }, cm));
 
     h("h4", "Speed");

@@ -569,7 +569,7 @@ export class Renderer {
 
   /** Which player model to draw (beta: pick one in the dev panel). */
   charStyle = 0;
-  static readonly CHAR_STYLES = ["A · Hooded runner", "B · Courier", "C · Capsule", "D · Athlete"];
+  static readonly CHAR_STYLES = ["A · Hooded runner", "B · Courier", "C · Capsule", "D · Athlete", "E · Scarf runner", "F · Trench coat", "G · Visor", "H · Shinobi"];
 
   private limb(ctx: CanvasRenderingContext2D, x0: number, y0: number, a1: number, l1: number, a2: number, l2: number): void {
     const x1 = x0 + Math.sin(a1) * l1, y1 = y0 + Math.cos(a1) * l1;
@@ -615,6 +615,11 @@ export class Renderer {
     const bob = air ? 0 : Math.abs(Math.sin(p)) * -0.5;
     ctx.translate(0, bob);
     void vy;
+    if (style >= 4) {
+      this.drawHero(ctx, style, p, air, vy);
+      ctx.restore();
+      return;
+    }
     switch (style) {
       case 1: { // Courier: round helmet, backpack, pumping arms.
         ctx.beginPath(); ctx.arc(0.6, 2.6, 2.9, 0, 7); ctx.fill();
@@ -655,6 +660,83 @@ export class Renderer {
       }
     }
     ctx.restore();
+  }
+
+  /**
+   * The new hero designs (E-H): taller and leaner, a forward sprint lean, angular shapes and
+   * something that trails behind and reacts to the motion. Feet at y=14, head top near y=-2.
+   */
+  private drawHero(ctx: CanvasRenderingContext2D, style: number, p: number, air: boolean, vy: number): void {
+    const lean = air ? (vy < 0 ? 0.08 : 0.02) : 0.24;
+    // Shear the body forward from the feet: a sprint lean rather than standing upright.
+    ctx.translate(0, 14); ctx.transform(1, 0, -lean, 1, 0, 0); ctx.translate(0, -14);
+    const flap = Math.sin(p * 1.7), flap2 = Math.sin(p * 1.7 + 1.3);
+    const trailY = air ? (vy < 0 ? 2.5 : -2.5) : 0; // trailing cloth lifts as you fall, drops as you rise
+    const thinLegs = (hip: number, l: number, w: number) => this.legs(ctx, hip, p, air, l, w);
+    const thinArms = (sx: number, sy: number, l: number, w: number) => this.arms(ctx, sx, sy, p, air, l, w);
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    switch (style) {
+      case 4: { // E · Scarf runner: sharp hood, long two-tailed scarf streaming behind.
+        // Scarf (behind everything).
+        ctx.lineWidth = 1.3;
+        for (const [ph, len] of [[flap, 9], [flap2, 7]] as const) {
+          ctx.beginPath(); ctx.moveTo(-1, 3.6);
+          ctx.quadraticCurveTo(-len * 0.5, 3.4 + ph * 1.2 + trailY * 0.5, -len, 2.6 + ph * 2.2 + trailY);
+          ctx.stroke();
+        }
+        // Hood: angular, pointed back.
+        ctx.beginPath(); ctx.moveTo(2.8, 1.2); ctx.lineTo(1.6, -1.6); ctx.lineTo(-1.2, -1.8); ctx.lineTo(-3.4, 0.6); ctx.lineTo(-1.6, 3.4); ctx.lineTo(2.4, 3.6); ctx.closePath(); ctx.fill();
+        // Torso: broad shoulders tapering to the waist.
+        ctx.beginPath(); ctx.moveTo(-2.4, 3.4); ctx.lineTo(2.8, 3.6); ctx.lineTo(1.6, 8.8); ctx.lineTo(-1.4, 8.8); ctx.closePath(); ctx.fill();
+        thinArms(0.6, 4.4, 2.6, 1.1);
+        thinLegs(8.6, 2.8, 1.35);
+        break;
+      }
+      case 5: { // F · Trench coat: long coat tails flaring behind, swept hair.
+        ctx.beginPath(); ctx.moveTo(1.6, 3.6); ctx.lineTo(-2.4, 3.6);
+        ctx.lineTo(-3.4 - Math.abs(flap) * 1.5, 10.4 + trailY * 0.4);
+        ctx.lineTo(-6.2 + flap * 1.2, 11.6 + trailY);
+        ctx.lineTo(-1.8, 9); ctx.lineTo(1.4, 9); ctx.closePath(); ctx.fill();
+        // Head with swept-back spikes.
+        ctx.beginPath(); ctx.moveTo(2.8, 1.8); ctx.lineTo(2.2, -0.8); ctx.lineTo(-0.6, -1.4); ctx.lineTo(-3.6, -1.2 + flap * 0.4); ctx.lineTo(-1.8, 0.2); ctx.lineTo(-3, 1.4 + flap2 * 0.4); ctx.lineTo(-1, 2.6); ctx.lineTo(1.8, 3.4); ctx.closePath(); ctx.fill();
+        // Raised collar and shoulders.
+        ctx.beginPath(); ctx.moveTo(-2.6, 3); ctx.lineTo(2.6, 3.4); ctx.lineTo(2, 5.4); ctx.lineTo(-2.4, 5.2); ctx.closePath(); ctx.fill();
+        thinArms(0.4, 4.4, 2.6, 1.2);
+        thinLegs(8.8, 2.7, 1.35);
+        break;
+      }
+      case 6: { // G · Visor: sleek helmet with a thin lit visor slit, armoured shoulders.
+        ctx.beginPath(); ctx.moveTo(3, 2.6); ctx.lineTo(2.6, -0.6); ctx.quadraticCurveTo(0.4, -2.2, -2.4, -0.8); ctx.lineTo(-3.2, 1.6); ctx.lineTo(-1.4, 3.6); ctx.lineTo(2.4, 3.6); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(-3, 3.6); ctx.lineTo(3, 3.8); ctx.lineTo(2.2, 5.6); ctx.lineTo(1.4, 9); ctx.lineTo(-1.4, 9); ctx.lineTo(-2.4, 5.6); ctx.closePath(); ctx.fill();
+        thinArms(0.6, 4.6, 2.6, 1.15);
+        thinLegs(8.8, 2.8, 1.4);
+        // Visor slit: the only light on him.
+        ctx.strokeStyle = "rgba(255,255,255,0.9)"; ctx.lineWidth = 0.55;
+        ctx.beginPath(); ctx.moveTo(0.4, 0.9); ctx.lineTo(2.9, 0.7); ctx.stroke();
+        break;
+      }
+      default: { // H · Shinobi: hood and mask, katana across the back, long headband ribbons.
+        ctx.lineWidth = 0.9;
+        for (const [ph, len] of [[flap, 8], [flap2, 6.5]] as const) {
+          ctx.beginPath(); ctx.moveTo(-2.2, 0.6);
+          ctx.quadraticCurveTo(-len * 0.55, 0.2 + ph + trailY * 0.4, -len, ph * 2 + trailY);
+          ctx.stroke();
+        }
+        // Katana: hilt over the shoulder, blade down the back.
+        ctx.lineWidth = 0.9;
+        ctx.beginPath(); ctx.moveTo(-3.2, 9.6); ctx.lineTo(1.8, 1.4); ctx.stroke();
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(1.4, 2.1); ctx.lineTo(2.6, 0.2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(2.8, 2.4); ctx.lineTo(2.2, -1); ctx.lineTo(-0.6, -1.6); ctx.lineTo(-2.8, 0); ctx.lineTo(-2.4, 2.8); ctx.lineTo(0, 3.8); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(-2.2, 3.4); ctx.lineTo(2.4, 3.6); ctx.lineTo(1.4, 8.8); ctx.lineTo(-1.6, 8.8); ctx.closePath(); ctx.fill();
+        thinArms(0.4, 4.4, 2.5, 1.15);
+        thinLegs(8.6, 2.8, 1.35);
+        // Eye slit.
+        ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = 0.5;
+        ctx.beginPath(); ctx.moveTo(0.6, 0.6); ctx.lineTo(2.5, 0.5); ctx.stroke();
+        break;
+      }
+    }
   }
 
   /** The ninja's feet: a small visual-only platformer that jumps the real rooftops at his pace. */

@@ -568,7 +568,7 @@ export class Renderer {
   }
 
   /** Which player model to draw (beta: pick one in the dev panel). */
-  charStyle = 0;
+  charStyle = 6;
   static readonly CHAR_STYLES = ["A · Hooded runner", "B · Courier", "C · Capsule", "D · Athlete", "E · Scarf runner", "F · Trench coat", "G · Visor", "H · Shinobi"];
 
   private limb(ctx: CanvasRenderingContext2D, x0: number, y0: number, a1: number, l1: number, a2: number, l2: number): void {

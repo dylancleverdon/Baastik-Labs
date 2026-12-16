@@ -18,7 +18,7 @@ export class DevPanel {
   timeScale = 1;
   paused = false;
   /** Which player model to draw (A-D); kept even with the panel closed. */
-  charStyle = Math.max(0, Math.min(7, parseInt(localStorage.getItem("concrete.char") ?? "0", 10) || 0));
+  charStyle = Math.max(0, Math.min(7, parseInt(localStorage.getItem("concrete.char2") ?? "6", 10) || 0));
   stepRequests = 0;
   overlays: Overlays = { route: false, hitboxes: false, chunkInfo: false };
   ratings: RatingEvent[] = [];
@@ -319,7 +319,7 @@ export class DevPanel {
     h("h4", "Character model (beta: pick one)");
     const cm = h("div");
     Renderer.CHAR_STYLES.forEach((label, i) =>
-      button(label, () => { this.charStyle = i; localStorage.setItem("concrete.char", String(i)); this.refresh(); }, cm));
+      button(label, () => { this.charStyle = i; localStorage.setItem("concrete.char2", String(i)); this.refresh(); }, cm));
 
     h("h4", "Speed");
     const sp = h("div");

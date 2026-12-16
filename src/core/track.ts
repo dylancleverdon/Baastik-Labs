@@ -171,8 +171,9 @@ export class Track implements TileQuery {
       const difficulty = zoneDifficulty(zone, index, mods);
       if (kind === "chunk" && index === 0) {
         // Every level opens on a flat run: room to get going before anything is asked of you.
-        const chunk = makeChunk(CHUNK_WIDTH, startHeight);
-        for (let col = 0; col < CHUNK_WIDTH; col++) setGround(chunk, col, startHeight);
+        const w = Math.round(CHUNK_WIDTH / 2);
+        const chunk = makeChunk(w, startHeight);
+        for (let col = 0; col < w; col++) setGround(chunk, col, startHeight);
         chunk.endHeight = startHeight;
         const validation = validateChunk(chunk, tuning, { scrollSpeed, marginPx: marginFor(difficulty) });
         this.pieces.push({ kind: "chunk", startCol, chunk, zone, index, scrollSpeed, difficulty, built: { chunk, seed: 0, attempt: 0, validation, rejected: 0 } });

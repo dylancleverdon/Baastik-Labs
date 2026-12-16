@@ -612,21 +612,30 @@ export class Run {
     this.events.push("respawn");
   }
 
-  /** Put the player on safe ground at or after world x. */
+  /** Put the player on safe ground at or after world x (solid ground or a platform, two tiles wide). */
   private respawnAhead(fromX: number): void {
     const b = this.player.body;
-    let col = Math.floor(fromX / TILE) + 1;
-    for (let tries = 0; tries < 40; tries++, col++) {
-      let top = -1;
-      for (let r = 0; r < ROWS; r++) {
-        const t = this.track.tileAt(col, r);
-        if (t === Tile.Solid || t === Tile.OneWay) { top = r; break; }
-      }
-      if (top > 2 && this.track.tileAt(col, top - 1) === Tile.Empty && this.track.tileAt(col + 1, top) === Tile.Solid) {
-        b.x = col * TILE + 3;
-        b.y = top * TILE - b.h - 1;
-        break;
-      }
+    const floor = (t: Tile) => t === Tile.Solid || t === Tile.OneWay;
+    const topOf = (c: number): number => {
+      for (let r = 3; r < ROWS; r++) if (floor(this.track.tileAt(c, r))) return r;
+      return -1;
+    };
+    const safe = (c: number): number => {
+      const top = topOf(c);
+      if (top < 3 || topOf(c + 1) !== top) return -1;
+      for (const cc of [c, c + 1]) for (let r = top - 3; r < top; r++) if (this.track.tileAt(cc, r) !== Tile.Empty) return -1;
+      return top;
+    };
+    const start = Math.floor(fromX / TILE) + 1;
+    let found = false;
+    for (let col = start; col < start + 120 && !found; col++) {
+      const top = safe(col);
+      if (top > 0) { b.x = col * TILE + 3; b.y = top * TILE - b.h - 1; found = true; }
+    }
+    // Nothing ahead: fall back to the nearest safe spot behind.
+    for (let col = start - 1; col > start - 120 && !found; col--) {
+      const top = safe(col);
+      if (top > 0) { b.x = col * TILE + 3; b.y = top * TILE - b.h - 1; found = true; }
     }
     b.vx = 0;
     b.vy = 0;
@@ -817,11 +826,19 @@ export class Run {
    * Flight mode: near the end of a level the next one is laid on seamlessly. Clearing a level
    * hands you a power-up and makes you 10 faster (the ninja's pace scales with you).
    */
+  /** Flight: speed at the start of the current level; it ramps +10 across the level. */
+  private flightBase = -1;
+
   private updateFlight(): void {
+    if (this.gameMode === "flight" && this.mode === "run") {
+      if (this.flightBase < 0) this.flightBase = this.tuning.runSpeed;
+      this.tuning.runSpeed = this.flightBase + Math.round(10 * this.zoneProgress * 10) / 10;
+    }
     if (this.gameMode !== "flight" || this.flightBuilt === this.zone) return;
     if (this.player.body.x < this.zoneEndX - VIEW_W * 1.2) return;
     this.flightBuilt = this.zone;
-    this.tuning.runSpeed += 10;
+    this.flightBase += 10;
+    this.tuning.runSpeed = this.flightBase;
     const pick = this.powerUps ? rollOffers(mix(this.seedNum, this.zone, 555), this.items)[0] : undefined;
     if (pick) this.addItem(pick);
     const keepChaser = this.chaserX;

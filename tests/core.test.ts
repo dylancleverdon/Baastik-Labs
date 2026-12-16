@@ -262,6 +262,19 @@ describe("game modes", () => {
     expect(run.mode).toBe("run");
   });
 
+  it("flight: speed ramps up +10 across a level", () => {
+    const t = createTuning();
+    const run = new Run({ seed: "RAMP", cls: "blade", mode: "flight" }, t);
+    run.dev.god = true;
+    run.countdown = 0;
+    run.update(emptyInput());
+    expect(t.runSpeed).toBeLessThan(151);
+    run.camX = (run.zoneStartX + run.zoneEndX) / 2;
+    run.update(emptyInput());
+    expect(t.runSpeed).toBeGreaterThan(154);
+    expect(t.runSpeed).toBeLessThan(156);
+  });
+
   it("fight: a short stretch of platforming, then the boss", () => {
     const run = new Run({ seed: "FIGHT", cls: "blade", mode: "fight" }, createTuning());
     expect(run.track.pieces.map((p) => p.kind)).toEqual(["chunk", "chunk", "arena"]);
@@ -280,5 +293,27 @@ describe("power-ups setting", () => {
     expect(run.zone).toBe(1);
     expect(t.runSpeed).toBe(160);
     expect(run.items.length).toBe(0);
+  });
+});
+
+describe("respawn", () => {
+  it("after a fall on the platforms-only stage, you come back standing on a platform", () => {
+    for (const seed of ["ACID1", "ACID2", "ACID3", "ACID4"]) {
+      const run = new Run({ seed, cls: "blade", mode: "flight", startZone: 2 }, createTuning());
+      run.countdown = 0;
+      run.chaserX = -99999;
+      run.player.hp = run.player.maxHp = 99;
+      const b = run.player.body;
+      for (let k = 0; k < 4; k++) {
+        b.x += 600; b.y = 13 * 16; b.vy = 400;
+        let ok = false;
+        for (let i = 0; i < 400 && run.mode === "run"; i++) {
+          run.update(emptyInput());
+          if (b.x > 0 && b.onGround && !run.pendingSpawn) { ok = true; break; }
+        }
+        expect(run.mode).toBe("run");
+        expect(ok).toBe(true);
+      }
+    }
   });
 });

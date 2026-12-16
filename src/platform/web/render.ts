@@ -843,9 +843,6 @@ export class Renderer {
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.arc(x + 5, b.y + 6, 13, 0, Math.PI * 2); ctx.stroke();
     }
-    // Visor.
-    ctx.fillStyle = run.theme.accent;
-    ctx.fillRect(Math.round(x + 5) + (b.facing > 0 ? 0 : -4), Math.round(b.y) - 1, 4, 1.3);
 
     if (pl.slashTicks > 0) {
       const s = run.slashBox();
@@ -1119,6 +1116,20 @@ export class Renderer {
         ctx.fillStyle = run.theme.accent;
         ctx.beginPath(); ctx.moveTo(x + 5, y + 2); ctx.lineTo(x + 8, y + 5); ctx.lineTo(x + 5, y + 8); ctx.lineTo(x + 2, y + 5); ctx.closePath(); ctx.fill();
       }
+    }
+    // Dash timer: a ring beside the health that fills back up as the dash recharges.
+    {
+      const pb = run.player.body;
+      const cx = 10 + run.player.maxHp * 13 + 8, cy = 15;
+      const cd = run.tuning.dashCooldownTicks;
+      const ready = pb.dashesLeft > 0 && pb.dashCooldown <= 0;
+      const frac = pb.dashesLeft <= 0 ? 0 : cd > 0 ? 1 - pb.dashCooldown / cd : 1;
+      ctx.fillStyle = "#000";
+      ctx.beginPath(); ctx.arc(cx, cy, 5.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = ready ? "#fff" : "rgba(255,255,255,0.55)";
+      ctx.beginPath(); ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, 3.8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, frac)));
+      ctx.closePath(); ctx.fill();
     }
     ctx.font = "bold 10px monospace";
     ctx.textAlign = "right";

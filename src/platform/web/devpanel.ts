@@ -42,6 +42,7 @@ export class DevPanel {
   private ratingCount!: HTMLSpanElement;
 
   constructor(private app: App, private onFocusText: (typing: boolean) => void) {
+    app.powerUps = localStorage.getItem("concrete.powerups") === "1";
     this.load();
     this.root = document.createElement("div");
     this.root.id = "dev";
@@ -307,6 +308,13 @@ export class DevPanel {
     button("Open map builder  (F2)", () => this.openEditor(), h("div"));
     this.status = h("div") as HTMLSpanElement;
     this.status.className = "status";
+
+    h("h4", "Game settings");
+    check("Power-ups (items after bosses, free pick-ups in flight)", () => this.app.powerUps, (v) => {
+      this.app.powerUps = v;
+      localStorage.setItem("concrete.powerups", v ? "1" : "0");
+    }, h("div"));
+    h("div", "Takes effect from the next run.");
 
     h("h4", "Character model (beta: pick one)");
     const cm = h("div");

@@ -267,3 +267,18 @@ describe("game modes", () => {
     expect(run.track.pieces.map((p) => p.kind)).toEqual(["chunk", "chunk", "arena"]);
   });
 });
+
+describe("power-ups setting", () => {
+  it("off: flight still speeds up but hands out nothing", () => {
+    const t = createTuning();
+    const run = new Run({ seed: "FLY", cls: "blade", mode: "flight", powerUps: false }, t);
+    run.dev.god = true;
+    run.countdown = 0;
+    run.player.body.x = run.zoneEndX - 300;
+    run.player.body.y = 0;
+    for (let i = 0; i < 30; i++) run.update(emptyInput());
+    expect(run.zone).toBe(1);
+    expect(t.runSpeed).toBe(160);
+    expect(run.items.length).toBe(0);
+  });
+});

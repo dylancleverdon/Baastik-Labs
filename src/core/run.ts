@@ -73,6 +73,8 @@ export interface RunConfig {
   libraryShare?: number;
   /** "fight": bosses with a little platforming between; "flight": endless platforming only. */
   mode?: GameMode;
+  /** Items after bosses / free power-ups in flight. Default on; the beta build turns them off. */
+  powerUps?: boolean;
 }
 
 export type GameMode = "fight" | "flight";
@@ -171,6 +173,7 @@ export class Run {
    */
   zoneLimit = Infinity;
   gameMode?: GameMode;
+  powerUps = true;
   /** Flight mode: the zone whose successor has already been built (levels flow seamlessly). */
   private flightBuilt = -1;
   /** Items taken this run, and the three on offer after a boss. */
@@ -206,6 +209,7 @@ export class Run {
     this.theme = THEMES[this.themeIndex];
     this.mods = { difficulty: 0, speed: 0, scoreMult: 1 + this.zone * 0.25 };
     this.gameMode = cfg.mode;
+    this.powerUps = cfg.powerUps ?? true;
     if (cfg.mode === "flight") this.track.layout = FLIGHT_LAYOUT;
     if (cfg.mode === "fight") this.track.layout = FIGHT_LAYOUT;
     this.track.buildZone(this.seedNum, this.zone, this.theme, this.themeIndex, this.mods, tuning, this.library, this.libraryShare);
@@ -751,7 +755,7 @@ export class Run {
         } else if (this.useDoors) {
           this.openDoors();
         } else {
-          this.offers = rollOffers(mix(this.seedNum, this.zone, 555), this.items);
+          this.offers = this.powerUps ? rollOffers(mix(this.seedNum, this.zone, 555), this.items) : [];
           this.mode = this.offers.length ? "items" : "run";
           if (!this.offers.length) this.advanceZone();
         }
@@ -818,7 +822,7 @@ export class Run {
     if (this.player.body.x < this.zoneEndX - VIEW_W * 1.2) return;
     this.flightBuilt = this.zone;
     this.tuning.runSpeed += 10;
-    const pick = rollOffers(mix(this.seedNum, this.zone, 555), this.items)[0];
+    const pick = this.powerUps ? rollOffers(mix(this.seedNum, this.zone, 555), this.items)[0] : undefined;
     if (pick) this.addItem(pick);
     const keepChaser = this.chaserX;
     this.unlocked = Math.max(this.unlocked, this.zone + 1);

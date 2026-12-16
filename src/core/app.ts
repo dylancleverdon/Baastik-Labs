@@ -35,6 +35,8 @@ export class App {
   run: Run | null = null;
   menuIndex: number = TITLE_ITEMS.indexOf("start");
   cls: PlayerClass = "blade";
+  /** Power-ups (items) on or off; a dev setting, off for this build. */
+  powerUps = false;
   /** Seed being typed on the title screen; empty means "random". */
   seedText = "";
   /** Section to start from (a save point). */
@@ -70,7 +72,7 @@ export class App {
     const flight = this.save.mode === "flight";
     // Flight starts at 150 and speeds up 10 per level cleared; fight uses the difficulty setting.
     this.tuning.runSpeed = flight || this.save.difficulty === "easy" ? 150 : 190;
-    this.run = new Run({ seed: s, cls: this.cls, choices, startZone: flight ? 0 : Math.min(startZone, this.save.unlocked), library: this.library, mode: flight ? "flight" : "fight" }, this.tuning);
+    this.run = new Run({ seed: s, cls: this.cls, choices, startZone: flight ? 0 : Math.min(startZone, this.save.unlocked), library: this.library, mode: flight ? "flight" : "fight", powerUps: this.powerUps }, this.tuning);
     this.screen = "run";
     this.events.push("start");
   }

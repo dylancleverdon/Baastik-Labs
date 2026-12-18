@@ -26,6 +26,8 @@ export interface Piece {
   /** Position within its zone (0-based). */
   index: number;
   scrollSpeed: number;
+  /** tuning.ninjaPace when this piece was built (scrollSpeed includes it). */
+  ninjaPace?: number;
   difficulty: number;
   /** Present for generated chunks: seed, attempts, validator route. */
   built?: BuiltChunk;
@@ -164,10 +166,11 @@ export class Track implements TileQuery {
     const zoneSeed = mix(runSeed, zone, themeIndex, Math.round(mods.difficulty * 100));
     const pickRng = new Rng(mix(zoneSeed, 404));
     const used = new Set<string>();
+    const firstNew = this.pieces.length;
     this.layout.forEach((kind, index) => {
       const startCol = this.endCol;
       const startHeight = this.endHeight;
-      const scrollSpeed = zoneSpeed(zone, index, mods, tuning.runSpeed / 150);
+      const scrollSpeed = zoneSpeed(zone, index, mods, tuning.runSpeed / 150) * tuning.ninjaPace;
       const difficulty = zoneDifficulty(zone, index, mods);
       if (kind === "chunk" && index === 0) {
         // Every level opens on a flat run: room to get going before anything is asked of you.
@@ -199,6 +202,7 @@ export class Track implements TileQuery {
         });
       }
     });
+    for (let i = firstNew; i < this.pieces.length; i++) this.pieces[i].ninjaPace = tuning.ninjaPace;
   }
 
   /** A library chunk that fits here (height + difficulty) and is still clearable at this speed. */

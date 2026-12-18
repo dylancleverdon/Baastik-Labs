@@ -339,7 +339,8 @@ export class Run {
     if (this.boss) this.boss.viewTop = this.camY;
     if (this.mode === "arena" || this.mode === "choice") return;
     const ahead = this.track.pieceAtCol(Math.floor(this.camX / TILE));
-    let target = ahead ? ahead.scrollSpeed : this.scrollSpeed;
+    // Live dev setting: rescale by the ninja pace now vs when this stretch was built.
+    let target = ahead ? ahead.scrollSpeed * (this.tuning.ninjaPace / (ahead.ninjaPace || 1)) : this.scrollSpeed;
     if (this.dev.scrollOverride > 0) target = this.dev.scrollOverride;
     // Ease into speed changes so a jump in speed never catches you off guard.
     this.scrollSpeed += (target - this.scrollSpeed) * 0.02;

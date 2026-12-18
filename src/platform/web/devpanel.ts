@@ -327,6 +327,18 @@ export class DevPanel {
       row.appendChild(lab);
       h("div", "Default 10. Applies right away (the current level ramps by the new amount).");
     }
+    {
+      const row = h("div");
+      const lab = document.createElement("label");
+      lab.textContent = "Ninja speed % ";
+      const inp = document.createElement("input");
+      inp.type = "number"; inp.min = "10"; inp.max = "300"; inp.step = "5"; inp.style.width = "60px";
+      inp.value = String(Math.round(this.app.tuning.ninjaPace * 100));
+      inp.onchange = () => { this.app.tuning.ninjaPace = Math.max(0.1, Math.min(3, (+inp.value || 100) / 100)); this.save(); };
+      lab.appendChild(inp);
+      row.appendChild(lab);
+      h("div", "Default 100. Applies right away; new levels are also checked as clearable at this pace (set it near or above your run speed and some may come out flat).");
+    }
 
     h("h4", "Character model (beta: pick one)");
     const cm = h("div");

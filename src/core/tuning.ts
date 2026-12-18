@@ -41,6 +41,8 @@ export interface Tuning {
   /** Run speed multipliers on slopes. */
   /** Flight mode: speed gained over each level (also how much faster each later start stage is). */
   flightSpeedStep: number;
+  /** Ninja speed multiplier (1 = normal). Levels are validated against it when built. */
+  ninjaPace: number;
   slopeUphill: number;
   slopeDownhill: number;
   /** Speed kept (as a fraction) when a dash ends. */
@@ -88,6 +90,7 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   dashCooldownTicks: 18,
   dashRechargeTicks: 75,
   flightSpeedStep: 10,
+  ninjaPace: 1,
   slopeUphill: 0.88,
   slopeDownhill: 1.12,
   dashEndKeep: 0.6,

@@ -80,4 +80,8 @@ good/bad and a 1-10 difficulty rating, reviewable from the title screen). F2 (or
 ghost), playtest it on a loop, save it to your library, load rated chunks, copy library JSON.
 
 ## Music
-The user supplies music: `music/` + `music/tracks.json` (see `music/README.md`).
+The user supplies music: `music/` + `music/tracks.json` (see `music/README.md`; optional `"names"` map gives
+display names). Settings > SONGS lets the player pick the song for each level, bosses, title and game over
+(`SaveData.songs`, `MUSIC_SLOTS`); defaults live in `DEFAULT_SONGS` in `platform/web/main.ts`.
+Every launch opens on the intro (`Screen "intro"`, ~64 s, any key skips): BAASTIK LABS card, the title scene
+builds layer by layer (`drawBackground(..., reveal)`), then the menu; it plays the `intro` track.

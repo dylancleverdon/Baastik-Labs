@@ -12,6 +12,7 @@ import { installTouchControls, isTouchDevice } from "./touch";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const app = new App();
+app.screen = "intro"; // every launch opens on the intro (any key skips)
 app.entropy = () => (crypto.getRandomValues(new Uint32Array(1))[0] ^ Date.now()) >>> 0;
 
 // Save points and best score persist on this device.
@@ -27,6 +28,7 @@ app.onSave = (s) => {
 const renderer = new Renderer(canvas);
 const input = new WebInput(window);
 const audio = new WebAudio();
+for (const ev of ["keydown", "pointerdown", "touchstart"]) window.addEventListener(ev, () => audio.resumeMusic(), { passive: true });
 void audio.loadManifest().then(() => { app.songOptions = audio.songKeys; renderer.songNames = audio.names; });
 const dev = new DevPanel(app, (typing) => (input.suspended = typing));
 
@@ -73,6 +75,7 @@ function musicFor(): string[] {
     const slot = MUSIC_SLOTS[app.menuIndex];
     return slot === "back" ? ["title"] : songsFor(slot);
   }
+  if (app.screen === "intro") return ["intro", ...songsFor("title")];
   if (app.screen === "title" || !run) return songsFor("title");
   if (app.screen === "gameover") return songsFor("gameover");
   if (run.boss) return run.boss.def.mini ? ["miniboss", ...songsFor("boss")] : songsFor("boss");

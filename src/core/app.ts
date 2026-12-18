@@ -8,7 +8,7 @@ import { createTuning, type Tuning } from "./tuning";
  * Screen flow: title -> run -> (item pick after each boss) -> pause / game over. Platform-agnostic:
  * a platform feeds Input each tick and draws whatever state this exposes.
  */
-export type Screen = "title" | "run" | "pause" | "items" | "gameover" | "cleared" | "controls" | "music";
+export type Screen = "intro" | "title" | "run" | "pause" | "items" | "gameover" | "cleared" | "controls" | "music";
 
 export const TITLE_ITEMS = ["mode", "seed", "section", "difficulty", "start", "controls"] as const;
 /** Rows of the controls screen: rebindable actions, then reset and back. */
@@ -72,6 +72,7 @@ export class App {
       case "items": return this.updateItems(input);
       case "controls": return this.updateControls(input);
       case "music": return this.updateMusic(input);
+      case "intro": return this.updateIntro(input);
       case "gameover":
       case "cleared": return this.updateGameOver(input);
     }
@@ -127,6 +128,16 @@ export class App {
 
   /** Songs the player can pick from (set by the platform once it knows its music). */
   songOptions: string[] = [];
+
+  /** Opening: BAASTIK LABS on black, the title scene builds up, then the menu. Any key skips. */
+  static readonly INTRO_TICKS = 64 * 60;
+  introTicks = 0;
+
+  private updateIntro(input: Input): void {
+    this.introTicks++;
+    const skip = input.confirm || input.pause || input.back || input.jumpPressed;
+    if (skip || this.introTicks >= App.INTRO_TICKS) { this.screen = "title"; this.menuIndex = 0; }
+  }
 
   private updateMusic(input: Input): void {
     const leave = () => { this.screen = "controls"; this.menuIndex = CONTROL_ITEMS.indexOf("songs"); };

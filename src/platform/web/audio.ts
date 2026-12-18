@@ -25,6 +25,12 @@ export class WebAudio {
     }
   }
 
+  /** Browsers hold back sound until the first key or tap: start the current song then. */
+  resumeMusic(): void {
+    const el = this.current?.el;
+    if (el && el.paused) void el.play().catch(() => {});
+  }
+
   /** Song keys available, in tracks.json order. */
   get songKeys(): string[] { return Object.keys(this.tracks); }
 

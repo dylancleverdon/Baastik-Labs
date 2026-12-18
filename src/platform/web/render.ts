@@ -116,6 +116,8 @@ export class Renderer {
       this.ctx.fillStyle = "rgba(0,0,0,0.5)";
       this.ctx.fillRect(0, 0, VIEW_W, VIEW_H);
       if (app.screen === "music") this.drawMusic(app); else this.drawControls(app, app.tick);
+    } else if (app.screen === "intro") {
+      this.drawIntro(app);
     } else if (app.screen === "title" || app.screen === "controls" || app.screen === "music" || !app.run) {
       this.drawTitle(app);
     } else {
@@ -174,8 +176,21 @@ export class Renderer {
     }
   }
 
-  private drawBackground(theme: Theme, camX: number, t: number, boss: BossFight | null, progress: number): void {
+  /**
+   * reveal (intro only): how many layers to show, fractional = the next one fading in.
+   * Layers: 0 sky, 1 sun, 2 clouds and birds, 3 far towers and haze, 4 near towers, 5 street glow and weather.
+   */
+  private drawBackground(theme: Theme, camX: number, t: number, boss: BossFight | null, progress: number, reveal = 99): void {
     const ctx = this.ctx;
+    const base = ctx.globalAlpha; // the caller may be cross-fading this whole sky
+    const layer = (i: number): boolean => {
+      const a = Math.max(0, Math.min(1, reveal - i));
+      ctx.globalAlpha = base * a;
+      return a > 0;
+    };
+    ctx.save();
+    if (reveal < 99) { ctx.fillStyle = "#000"; ctx.fillRect(0, 0, VIEW_W, VIEW_H); }
+    layer(0);
     const rising = theme.celestial === "rising-sun";
     // The sky brightens as the sun comes up.
     const lift = rising ? progress : 0;
@@ -191,6 +206,7 @@ export class Renderer {
     const sky = this.skyline(theme);
     const sun = this.celestial(theme, camX, progress);
 
+    if (layer(1)) {
     // Glow + disc.
     const glow = ctx.createRadialGradient(sun.x, sun.y, sun.r * 0.5, sun.x, sun.y, sun.r * (theme.celestial === "moon" ? 3 : 6));
     glow.addColorStop(0, mixColor(theme.glow, theme.skyBottom, 0, theme.celestial === "moon" ? 0.35 : 0.6));
@@ -210,7 +226,7 @@ export class Renderer {
     if (rising) {
       // Long light shafts fanning from the sun while it's low.
       ctx.save();
-      ctx.globalAlpha = 0.08 * (1 - progress * 0.6);
+      ctx.globalAlpha *= 0.08 * (1 - progress * 0.6);
       ctx.fillStyle = theme.glow;
       for (let i = -4; i <= 4; i++) {
         const a = -Math.PI / 2 + i * 0.28 + Math.sin(t * 0.004 + i) * 0.02;
@@ -223,7 +239,9 @@ export class Renderer {
       }
       ctx.restore();
     }
+    }
 
+    if (layer(2)) {
     // Thin cloud streaks, lit from below by the sun.
     for (const c of sky.clouds) {
       const x = ((c.x - camX * 0.04 - t * 0.05) % sky.width + sky.width) % sky.width - 200;
@@ -234,7 +252,9 @@ export class Renderer {
       ctx.fillRect(x + 6, c.y + c.h - 1, c.w - 12, 1);
     }
     if (theme.weather === "motes") this.drawBirds(theme, sky, camX, t);
+    }
 
+    if (layer(3)) {
     // Far skyscraper tops (pale with distance), then a haze bank swallowing their lower floors.
     this.drawTowers(theme, sky.far, sky.width, camX * 0.1, HORIZON + 30, mixColor(theme.haze, theme.skyBottom, 0.5), 0.35, t, sun.x);
     const fog = ctx.createLinearGradient(0, HORIZON - 30, 0, VIEW_H);
@@ -243,13 +263,17 @@ export class Renderer {
     fog.addColorStop(1, mixColor(theme.haze, theme.skyBottom, 0.3, 0.95));
     ctx.fillStyle = fog;
     ctx.fillRect(0, HORIZON - 30, VIEW_W, VIEW_H);
+    }
 
+    if (layer(4)) {
     // Mid towers: rooftops around your height, with water tanks, antennas, billboards.
     this.drawTowers(theme, sky.mid, sky.width, camX * 0.28, VIEW_H + 40, mixColor(theme.haze, theme.skyTop, 0.35), 0.7, t, sun.x);
 
     // The boss *is* the background: drawn over the city, under the play space.
     if (boss) this.drawBoss(theme, boss, t);
+    }
 
+    if (layer(5)) {
     // Far below, the street glows up through the gaps between buildings.
     const street = ctx.createLinearGradient(0, VIEW_H - 50, 0, VIEW_H);
     street.addColorStop(0, mixColor(theme.accent2, theme.haze, 0.5, 0));
@@ -258,6 +282,8 @@ export class Renderer {
     ctx.fillRect(0, VIEW_H - 50, VIEW_W, 50);
 
     this.drawWeather(theme, t);
+    }
+    ctx.restore();
   }
 
   private drawTowers(theme: Theme, bs: Building[], width: number, off: number, base: number, col: string, lights: number, t: number, sunX: number): void {
@@ -1290,6 +1316,66 @@ export class Renderer {
   }
 
   // ------------------------------------------------------------ screens
+
+  /**
+   * The opening, about a minute: BAASTIK LABS on black, then the title scene builds itself layer by
+   * layer (sky, sun, clouds, far towers, near towers, street), the roof and runner, then the logo.
+   */
+  private drawIntro(app: App): void {
+    const ctx = this.ctx;
+    const t = app.tick;
+    const sec = app.introTicks / 60;
+    const theme = THEMES[0];
+    const clamp = (v: number) => Math.max(0, Math.min(1, v));
+    const ease = (v: number) => { const x = clamp(v); return x * x * (3 - 2 * x); };
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    // 0-9 s: the studio card.
+    const card = ease((sec - 1.5) / 2) * (1 - ease((sec - 7) / 2));
+    if (card > 0) {
+      ctx.save();
+      ctx.globalAlpha = card;
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 22px monospace";
+      ctx.fillText("B A A S T I K", VIEW_W / 2, VIEW_H / 2 - 4);
+      ctx.font = "10px monospace";
+      ctx.fillStyle = "rgba(255,255,255,0.7)";
+      ctx.fillText("L  A  B  S", VIEW_W / 2, VIEW_H / 2 + 14);
+      ctx.fillRect(VIEW_W / 2 - 60 * ease((sec - 2.5) / 3), VIEW_H / 2 + 22, 120 * ease((sec - 2.5) / 3), 1);
+      ctx.restore();
+    }
+    if (sec < 9) return;
+    // 9-45 s: the city builds up, one layer every 6 s.
+    const reveal = (sec - 9) / 6;
+    this.drawBackground(theme, t * 1.2, t, null, 0.3 + 0.12 * Math.sin(t * 0.004), reveal);
+    // 45-51 s: the roof and the runner.
+    const roof = ease((sec - 45) / 6);
+    if (roof > 0) {
+      ctx.save();
+      ctx.globalAlpha = roof;
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, VIEW_H - 40, VIEW_W, 40);
+      ctx.fillStyle = theme.accent;
+      ctx.fillRect(0, VIEW_H - 40, VIEW_W, 1);
+      const rx = ((t * 1.6) % (VIEW_W + 60)) - 30;
+      this.drawSilhouette(rx, VIEW_H - 54, 1, t * 0.09, false, 0, "#000", app.cls);
+      ctx.restore();
+    }
+    // 51-59 s: the name.
+    const logo = ease((sec - 51) / 6);
+    if (logo > 0) {
+      ctx.save();
+      ctx.globalAlpha = logo;
+      ctx.textAlign = "center";
+      ctx.font = "bold 44px monospace";
+      this.glitchText("CONCRETE", VIEW_W / 2, 78 + (1 - logo) * 10, theme.accent, theme.accent2, t);
+      ctx.restore();
+    }
+    ctx.textAlign = "center";
+    ctx.font = "8px monospace";
+    this.shadowText("PRESS ENTER TO SKIP", VIEW_W / 2, VIEW_H - 4, `rgba(255,255,255,${0.35 * (1 - ease((sec - 55) / 3))})`);
+  }
 
   private drawTitle(app: App): void {
     const ctx = this.ctx;

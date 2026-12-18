@@ -382,7 +382,7 @@ export class Run {
     // Jump in mid-air spends the dash on a double jump: a fresh jump's lift that keeps your
     // sideways momentum (and can be cut short like a normal jump).
     let doubleJumped = false;
-    if (jumpPressed && !b.onGround && b.coyote <= 0 && b.airJumpsLeft <= 0 && b.dashesLeft > 0 && b.dashTicks <= 0) {
+    if (jumpPressed && !b.onGround && b.coyote <= 0 && b.airJumpsLeft <= 0 && b.dashesLeft > 0 && !b.airDashJumped && b.dashTicks <= 0) {
       const below = Math.floor((b.y + b.h + 10) / TILE);
       const nearGround = b.vy > 0 && [b.x + 1, b.x + b.w - 1].some((x) => {
         const g = this.track.tileAt(Math.floor(x / TILE), below);
@@ -391,6 +391,7 @@ export class Run {
       if (!nearGround) {
         jumpPressed = false;
         b.dashesLeft--;
+        b.airDashJumped = true;
         b.vy = -t.jumpVelocity * 0.95;
         b.jumpCuttable = true;
         doubleJumped = true;
@@ -815,7 +816,7 @@ export class Run {
   private applyAbilities(): void {
     const b = this.player.body;
     b.maxAirJumps = countItem(this.items, "spring");
-    b.maxDashes = 1 + countItem(this.items, "thrusters");
+    b.maxDashes = 3 + countItem(this.items, "thrusters");
     b.glide = countItem(this.items, "glide") > 0;
   }
 
@@ -846,7 +847,10 @@ export class Run {
     this.advanceZone();
     this.chaserX = keepChaser;
     const name = pick ? ITEMS.find((i) => i.id === pick)?.name : "";
-    this.showMessage(`${this.theme.name}  ·  SPEED ${this.tuning.runSpeed}${name ? "  ·  " + name : ""}`, 180);
+    // Every level cleared adds a heart (and fills it).
+    this.player.maxHp += 1;
+    this.player.hp = Math.min(this.player.maxHp, this.player.hp + 1);
+    this.showMessage(`${this.theme.name}${name ? "  ·  " + name : ""}`, 180);
     this.events.push("item");
   }
 

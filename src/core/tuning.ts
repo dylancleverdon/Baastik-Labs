@@ -36,6 +36,8 @@ export interface Tuning {
   dashSpeed: number;
   dashTicks: number;
   dashCooldownTicks: number;
+  /** Ticks to refill one dash charge. */
+  dashRechargeTicks: number;
   /** Speed kept (as a fraction) when a dash ends. */
   dashEndKeep: number;
 
@@ -79,6 +81,7 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   dashSpeed: 330,
   dashTicks: 9,
   dashCooldownTicks: 18,
+  dashRechargeTicks: 75,
   dashEndKeep: 0.6,
 
   stompBounce: 380,

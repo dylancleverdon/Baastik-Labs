@@ -1117,19 +1117,24 @@ export class Renderer {
         ctx.beginPath(); ctx.moveTo(x + 5, y + 2); ctx.lineTo(x + 8, y + 5); ctx.lineTo(x + 5, y + 8); ctx.lineTo(x + 2, y + 5); ctx.closePath(); ctx.fill();
       }
     }
-    // Dash timer: a ring beside the health that fills back up as the dash recharges.
+    // Dash charges beside the health: full ones white; the one refilling fills from black to
+    // white, counter-clockwise from the top.
     {
       const pb = run.player.body;
-      const cx = 10 + run.player.maxHp * 13 + 8, cy = 15;
-      const cd = run.tuning.dashCooldownTicks;
-      const ready = pb.dashesLeft > 0 && pb.dashCooldown <= 0;
-      const frac = pb.dashesLeft <= 0 ? 0 : cd > 0 ? 1 - pb.dashCooldown / cd : 1;
-      ctx.fillStyle = "#000";
-      ctx.beginPath(); ctx.arc(cx, cy, 5.5, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = ready ? "#fff" : "rgba(255,255,255,0.55)";
-      ctx.beginPath(); ctx.moveTo(cx, cy);
-      ctx.arc(cx, cy, 3.8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, frac)));
-      ctx.closePath(); ctx.fill();
+      const rt = run.tuning.dashRechargeTicks;
+      const x0 = 10 + run.player.maxHp * 13 + 8, cy = 15;
+      for (let i = 0; i < pb.maxDashes; i++) {
+        const cx = x0 + i * 13;
+        ctx.fillStyle = "#000";
+        ctx.beginPath(); ctx.arc(cx, cy, 5.5, 0, Math.PI * 2); ctx.fill();
+        const frac = i < pb.dashesLeft ? 1 : i === pb.dashesLeft ? Math.min(1, pb.dashRecharge / rt) : 0;
+        if (frac <= 0) continue;
+        ctx.fillStyle = "#fff";
+        ctx.beginPath();
+        if (frac >= 1) ctx.arc(cx, cy, 3.8, 0, Math.PI * 2);
+        else { ctx.moveTo(cx, cy); ctx.arc(cx, cy, 3.8, -Math.PI / 2, -Math.PI / 2 - Math.PI * 2 * frac, true); ctx.closePath(); }
+        ctx.fill();
+      }
     }
     ctx.font = "bold 10px monospace";
     ctx.textAlign = "right";

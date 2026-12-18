@@ -258,6 +258,7 @@ describe("game modes", () => {
       expect(run.zone).toBe(lvl);
       expect(t.runSpeed).toBe(150 + 10 * lvl);
       expect(run.items.length).toBe(lvl);
+      expect(run.player.maxHp).toBeGreaterThanOrEqual(3 + lvl);
     }
     expect(run.mode).toBe("run");
   });
@@ -291,6 +292,7 @@ describe("power-ups setting", () => {
     run.player.body.y = 0;
     for (let i = 0; i < 30; i++) run.update(emptyInput());
     expect(run.zone).toBe(1);
+    expect(run.player.maxHp).toBe(4);
     expect(t.runSpeed).toBe(160);
     expect(run.items.length).toBe(0);
   });

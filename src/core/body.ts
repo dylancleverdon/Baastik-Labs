@@ -21,8 +21,12 @@ export interface Body {
   jumpCuttable: boolean;
   dashTicks: number;
   dashCooldown: number;
-  /** Dashes left before touching the ground again. */
+  /** Dash charges ready to use; they refill one at a time on a timer. */
   dashesLeft: number;
+  /** Ticks into refilling the next dash charge. */
+  dashRecharge: number;
+  /** The mid-air double jump was used this time in the air. */
+  airDashJumped: boolean;
   airJumpsLeft: number;
   /** Abilities (items can raise these; the validator always uses the base kit). */
   maxDashes: number;
@@ -59,8 +63,8 @@ export const PLAYER_H = 14;
 export function makeBody(x: number, y: number): Body {
   return {
     x, y, w: PLAYER_W, h: PLAYER_H, vx: 0, vy: 0, onGround: false, facing: 1,
-    coyote: 0, buffer: 0, jumpCuttable: false, dashTicks: 0, dashCooldown: 0, dashesLeft: 1, airJumpsLeft: 0,
-    maxDashes: 1, maxAirJumps: 0, glide: false, dropTicks: 0, slope: 0,
+    coyote: 0, buffer: 0, jumpCuttable: false, dashTicks: 0, dashCooldown: 0, dashesLeft: 3, dashRecharge: 0, airDashJumped: false, airJumpsLeft: 0,
+    maxDashes: 3, maxAirJumps: 0, glide: false, dropTicks: 0, slope: 0,
   };
 }
 
@@ -185,7 +189,7 @@ export function bounce(b: Body, speed: number, cuttable: boolean): void {
   b.onGround = false;
   b.coyote = 0;
   b.jumpCuttable = cuttable;
-  b.dashesLeft = b.maxDashes;
+  b.airDashJumped = false;
   b.dashTicks = 0;
 }
 
@@ -197,8 +201,11 @@ export function stepBody(b: Body, c: Controls, t: Tuning, world: TileQuery): Ste
   b.coyote = b.onGround ? t.coyoteTicks : Math.max(0, b.coyote - 1);
   if (b.dashCooldown > 0) b.dashCooldown--;
   if (b.dropTicks > 0) b.dropTicks--;
+  if (b.dashesLeft < b.maxDashes) {
+    if (++b.dashRecharge >= t.dashRechargeTicks) { b.dashesLeft++; b.dashRecharge = 0; }
+  } else b.dashRecharge = 0;
   if (b.onGround) {
-    b.dashesLeft = b.maxDashes;
+    b.airDashJumped = false;
     b.airJumpsLeft = b.maxAirJumps;
   }
 
@@ -210,7 +217,7 @@ export function stepBody(b: Body, c: Controls, t: Tuning, world: TileQuery): Ste
     b.coyote = 0;
   }
 
-  // Dash: 8-way, refreshed on landing, stomping or pogoing.
+  // Dash: 8-way, spends a charge (charges refill one at a time on a timer).
   if (c.dashPressed && b.dashesLeft > 0 && b.dashCooldown <= 0) {
     let dx: number = c.moveX, dy: number = c.moveY;
     if (dx === 0 && dy === 0) dx = b.facing;

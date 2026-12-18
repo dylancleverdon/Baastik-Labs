@@ -1,5 +1,5 @@
 import builtinLibrary from "../../../chunks/library.json";
-import { App, type SaveData } from "../../core/app";
+import { App, MUSIC_SLOTS, type SaveData } from "../../core/app";
 import { DT } from "../../core/constants";
 import type { ChunkLibrary } from "../../core/library";
 import type { Run } from "../../core/run";
@@ -70,8 +70,12 @@ function songsFor(slot: string): string[] {
 
 function musicFor(): string[] {
   const run = app.run;
-  // Settings and the songs page always play the title music.
-  if (app.screen === "music" || app.screen === "controls") return songsFor("title");
+  // Songs page: preview the song on the highlighted row. The rest of settings plays the title music.
+  if (app.screen === "music") {
+    const slot = MUSIC_SLOTS[app.menuIndex];
+    return slot === "back" ? songsFor("title") : songsFor(slot);
+  }
+  if (app.screen === "controls") return songsFor("title");
   if (app.screen === "intro") return ["intro", ...songsFor("title")];
   if (app.screen === "title" || !run) return songsFor("title");
   if (app.screen === "gameover") return songsFor("gameover");

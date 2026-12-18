@@ -1505,7 +1505,7 @@ export class Renderer {
     });
     ctx.textAlign = "center";
     ctx.font = "8px monospace";
-    this.shadowText("LEFT / RIGHT TO CHANGE · THE HIGHLIGHTED SONG PLAYS", VIEW_W / 2, VIEW_H - 4, "rgba(255,255,255,0.6)");
+    this.shadowText("LEFT / RIGHT TO CHANGE", VIEW_W / 2, VIEW_H - 4, "rgba(255,255,255,0.6)");
   }
 
   private drawMenu(title: string, items: string[], index: number, run: Run): void {

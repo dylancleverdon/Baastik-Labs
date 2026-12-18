@@ -367,3 +367,18 @@ describe("high speed generation", () => {
     }
   });
 });
+
+describe("flight speed step", () => {
+  it("uses the dev setting for how much faster each level gets", () => {
+    const t = createTuning();
+    t.flightSpeedStep = 25;
+    const run = new Run({ seed: "STEP", cls: "blade", mode: "flight", powerUps: false }, t);
+    run.dev.god = true;
+    run.countdown = 0;
+    run.player.body.x = run.zoneEndX - 300;
+    run.player.body.y = 0;
+    for (let i = 0; i < 30; i++) run.update(emptyInput());
+    expect(run.zone).toBe(1);
+    expect(t.runSpeed).toBe(175);
+  });
+});

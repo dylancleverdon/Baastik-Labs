@@ -84,7 +84,7 @@ export class App {
     // Flight starts at 150 and speeds up 10 per level cleared; fight uses the difficulty setting.
     const zone = Math.min(startZone, this.save.unlocked);
     // Flight starts at 150 and is 10 faster per level, so starting later starts faster.
-    this.tuning.runSpeed = flight ? 150 + 10 * zone : this.save.difficulty === "easy" ? 150 : 190;
+    this.tuning.runSpeed = flight ? 150 + this.tuning.flightSpeedStep * zone : this.save.difficulty === "easy" ? 150 : 190;
     this.run = new Run({ seed: s, cls: this.cls, choices, startZone: zone, library: this.library, mode: flight ? "flight" : "fight", powerUps: this.powerUps }, this.tuning);
     this.screen = "run";
     this.events.push("start");

@@ -39,6 +39,8 @@ export interface Tuning {
   /** Ticks to refill one dash charge. */
   dashRechargeTicks: number;
   /** Run speed multipliers on slopes. */
+  /** Flight mode: speed gained over each level (also how much faster each later start stage is). */
+  flightSpeedStep: number;
   slopeUphill: number;
   slopeDownhill: number;
   /** Speed kept (as a fraction) when a dash ends. */
@@ -85,6 +87,7 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   dashTicks: 9,
   dashCooldownTicks: 18,
   dashRechargeTicks: 75,
+  flightSpeedStep: 10,
   slopeUphill: 0.88,
   slopeDownhill: 1.12,
   dashEndKeep: 0.6,

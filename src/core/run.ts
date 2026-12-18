@@ -851,12 +851,12 @@ export class Run {
   private updateFlight(): void {
     if (this.gameMode === "flight" && this.mode === "run") {
       if (this.flightBase < 0) this.flightBase = this.tuning.runSpeed;
-      this.tuning.runSpeed = this.flightBase + Math.round(10 * this.levelProgress * 10) / 10;
+      this.tuning.runSpeed = this.flightBase + Math.round(this.tuning.flightSpeedStep * this.levelProgress * 10) / 10;
     }
     if (this.gameMode !== "flight" || this.flightBuilt === this.zone) return;
     if (this.player.body.x < this.zoneEndX - VIEW_W * 1.2) return;
     this.flightBuilt = this.zone;
-    this.flightBase += 10;
+    this.flightBase += this.tuning.flightSpeedStep;
     this.tuning.runSpeed = this.flightBase;
     const pick = this.powerUps ? rollOffers(mix(this.seedNum, this.zone, 555), this.items)[0] : undefined;
     if (pick) this.addItem(pick);

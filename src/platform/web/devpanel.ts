@@ -315,6 +315,18 @@ export class DevPanel {
       localStorage.setItem("concrete.powerups", v ? "1" : "0");
     }, h("div"));
     h("div", "Takes effect from the next run.");
+    {
+      const row = h("div");
+      const lab = document.createElement("label");
+      lab.textContent = "Flight speed gain per level ";
+      const inp = document.createElement("input");
+      inp.type = "number"; inp.min = "0"; inp.max = "100"; inp.step = "1"; inp.style.width = "60px";
+      inp.value = String(this.app.tuning.flightSpeedStep);
+      inp.onchange = () => { this.app.tuning.flightSpeedStep = Math.max(0, +inp.value || 0); this.save(); };
+      lab.appendChild(inp);
+      row.appendChild(lab);
+      h("div", "Default 10. Applies right away (the current level ramps by the new amount).");
+    }
 
     h("h4", "Character model (beta: pick one)");
     const cm = h("div");

@@ -1178,11 +1178,14 @@ export class Renderer {
 
   private drawHud(run: Run, t: number): void {
     // Items you hold, under the health pips.
-    run.items.forEach((id, i) => this.drawItemIcon(id, 15 + i * 14, 30, 4.5, "#fff"));
+    // Top left, stacked so it never reaches the progress line: hearts (10 a row), dash charges, items.
+    const heartRows = Math.max(1, Math.ceil(run.player.maxHp / 10));
+    const dashY = 10 + heartRows * 13 + 5;
+    run.items.forEach((id, i) => this.drawItemIcon(id, 15 + i * 14, dashY + 16, 4.5, "#fff"));
     void ITEMS;
     const ctx = this.ctx;
     for (let i = 0; i < run.player.maxHp; i++) {
-      const x = 10 + i * 13, y = 10;
+      const x = 10 + (i % 10) * 13, y = 10 + Math.floor(i / 10) * 13;
       ctx.fillStyle = "#000";
       ctx.beginPath(); ctx.moveTo(x + 5, y); ctx.lineTo(x + 10, y + 5); ctx.lineTo(x + 5, y + 10); ctx.lineTo(x, y + 5); ctx.closePath(); ctx.fill();
       if (i < run.player.hp) {
@@ -1218,7 +1221,7 @@ export class Renderer {
     {
       const pb = run.player.body;
       const rt = run.tuning.dashRechargeTicks;
-      const x0 = 10 + run.player.maxHp * 13 + 8, cy = 15;
+      const x0 = 15, cy = dashY;
       for (let i = 0; i < pb.maxDashes; i++) {
         const cx = x0 + i * 13;
         ctx.fillStyle = "#000";

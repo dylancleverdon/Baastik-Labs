@@ -865,9 +865,9 @@ export class Run {
     this.advanceZone();
     this.chaserX = keepChaser;
     const name = pick ? ITEMS.find((i) => i.id === pick)?.name : "";
-    // Every level cleared adds a heart (and fills it).
-    this.player.maxHp += 1;
-    this.player.hp = Math.min(this.player.maxHp, this.player.hp + 1);
+    // Clearing a level drops your empty hearts and gives you one more (full) heart.
+    this.player.hp += 1;
+    this.player.maxHp = this.player.hp;
     this.showMessage(`${this.theme.name}${name ? "  ·  " + name : ""}`, 180);
     this.events.push("item");
   }

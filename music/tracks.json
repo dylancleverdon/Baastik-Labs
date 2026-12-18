@@ -6,6 +6,7 @@
   "datacore": "datacore.mp3",
   "stage5": "stage5.mp3",
   "gameover": "gameover.mp3",
+  "dubstep10": "dubstep10.mp3",
   "names": {
     "title": "Title",
     "run": "Main run",
@@ -13,6 +14,7 @@
     "late": "DC Noise 3",
     "datacore": "Data core",
     "stage5": "Squaloring time",
-    "gameover": "Squalorin time 2"
+    "gameover": "Squalorin time 2",
+    "dubstep10": "Dubstep 10"
   }
 }

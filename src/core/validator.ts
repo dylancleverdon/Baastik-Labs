@@ -90,6 +90,9 @@ export function validateChunk(chunk: Chunk, tuning: Tuning, opts: Partial<Valida
   const world: TileQuery = { tileAt: (c, r) => chunkTile(chunk, c, r) };
   const start = makeBody(o.marginPx + 6, (ROWS - chunk.startHeight) * TILE - 14);
   start.onGround = true;
+  // Sections join end to end, so you arrive already at full run speed (starting from a standstill
+  // let the chaser catch the bot in the first steps at high speeds, and every section "failed").
+  start.vx = tuning.runSpeed;
   const goalX = (chunk.width - 3) * TILE;
   const seen = new Set<string>();
   const heap = new Heap();

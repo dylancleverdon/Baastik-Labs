@@ -355,3 +355,15 @@ describe("songs page", () => {
     expect(app.screen).toBe("controls");
   });
 });
+
+describe("high speed generation", () => {
+  it("flight levels 6-8 (speed 200-220) still get real sections, not flat fallbacks", () => {
+    for (const zone of [5, 6, 7]) {
+      const t = createTuning();
+      t.runSpeed = 150 + 10 * zone;
+      const run = new Run({ seed: "FAST" + zone, cls: "blade", mode: "flight", startZone: zone }, t);
+      const built = run.track.pieces.filter((p) => p.kind === "chunk" && p.built).map((p) => p.built!);
+      expect(built.filter((b) => b.attempt < 0).length).toBe(0);
+    }
+  });
+});

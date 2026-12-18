@@ -76,8 +76,10 @@ export class App {
     const s = normalizeSeed(seed ?? this.seedText) || seedCodeFrom(this.entropy());
     const flight = this.save.mode === "flight";
     // Flight starts at 150 and speeds up 10 per level cleared; fight uses the difficulty setting.
-    this.tuning.runSpeed = flight || this.save.difficulty === "easy" ? 150 : 190;
-    this.run = new Run({ seed: s, cls: this.cls, choices, startZone: flight ? 0 : Math.min(startZone, this.save.unlocked), library: this.library, mode: flight ? "flight" : "fight", powerUps: this.powerUps }, this.tuning);
+    const zone = Math.min(startZone, this.save.unlocked);
+    // Flight starts at 150 and is 10 faster per level, so starting later starts faster.
+    this.tuning.runSpeed = flight ? 150 + 10 * zone : this.save.difficulty === "easy" ? 150 : 190;
+    this.run = new Run({ seed: s, cls: this.cls, choices, startZone: zone, library: this.library, mode: flight ? "flight" : "fight", powerUps: this.powerUps }, this.tuning);
     this.screen = "run";
     this.events.push("start");
   }

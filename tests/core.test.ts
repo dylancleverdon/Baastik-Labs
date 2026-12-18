@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { App } from "../src/core/app";
 import { makeBody, stepBody, type Controls } from "../src/core/body";
 import { ROWS, TILE } from "../src/core/constants";
 import { buildChunk, generateChunk } from "../src/core/generator";
@@ -317,5 +318,17 @@ describe("respawn", () => {
         expect(ok).toBe(true);
       }
     }
+  });
+});
+
+describe("flight start stage", () => {
+  it("starts on the chosen stage, 10 faster per level", () => {
+    const app = new App();
+    app.save = { ...app.save, mode: "flight", unlocked: 8 };
+    app.startZone = 2;
+    app.startRun("STAGE3");
+    expect(app.run!.zone).toBe(2);
+    expect(app.run!.gameMode).toBe("flight");
+    expect(app.tuning.runSpeed).toBe(170);
   });
 });

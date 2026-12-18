@@ -137,6 +137,43 @@ export class Renderer {
     return { x, y: HORIZON - 40, r: 34 };
   }
 
+  /** Level look the sky was last drawn with, and a slow fade when it changes without warning. */
+  private shownTheme: Theme | null = null;
+  private fade: { from: Theme; t0: number } | null = null;
+  private lastBlendK = 0;
+
+  /**
+   * Sky changes between levels are gradual: in flight the sky turns toward the next level over the
+   * last third of this one; any other change (doors, restarts) fades over a few seconds.
+   */
+  private drawBlendedBackground(run: Run, camX: number, t: number): void {
+    const ctx = this.ctx;
+    const theme = run.theme;
+    const progress = run.levelProgress;
+    if (this.shownTheme && this.shownTheme !== theme) {
+      // Already turned in advance: no second fade.
+      this.fade = this.lastBlendK > 0.9 ? null : { from: this.shownTheme, t0: t };
+    }
+    this.shownTheme = theme;
+    const blend = run.themeBlend;
+    this.lastBlendK = blend?.k ?? 0;
+    if (this.fade && (t - this.fade.t0 >= 240 || t < this.fade.t0)) this.fade = null;
+    if (this.fade) {
+      const k = (t - this.fade.t0) / 240;
+      this.drawBackground(this.fade.from, camX, t, run.boss, 1);
+      ctx.save(); ctx.globalAlpha = k * k * (3 - 2 * k);
+      this.drawBackground(theme, camX, t, run.boss, progress);
+      ctx.restore();
+      return;
+    }
+    this.drawBackground(theme, camX, t, run.boss, progress);
+    if (blend && blend.k > 0.002) {
+      ctx.save(); ctx.globalAlpha = blend.k;
+      this.drawBackground(blend.next, camX, t, run.boss, 0);
+      ctx.restore();
+    }
+  }
+
   private drawBackground(theme: Theme, camX: number, t: number, boss: BossFight | null, progress: number): void {
     const ctx = this.ctx;
     const rising = theme.celestial === "rising-sun";
@@ -1117,6 +1154,29 @@ export class Renderer {
         ctx.beginPath(); ctx.moveTo(x + 5, y + 2); ctx.lineTo(x + 8, y + 5); ctx.lineTo(x + 5, y + 8); ctx.lineTo(x + 2, y + 5); ctx.closePath(); ctx.fill();
       }
     }
+    // Level progress: a line across the top toward a flag at the level's end.
+    if (!run.boss) {
+      const x0 = VIEW_W / 2 - 70, x1 = VIEW_W / 2 + 70, y = 12;
+      const p = run.levelProgress;
+      ctx.fillStyle = "rgba(0,0,0,0.55)";
+      ctx.fillRect(x0, y - 1, x1 - x0, 2);
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(x0, y - 1, (x1 - x0) * p, 2);
+      // Flag.
+      ctx.fillStyle = "#000";
+      ctx.fillRect(x1, y - 9, 1.5, 10);
+      ctx.beginPath(); ctx.moveTo(x1 + 1.5, y - 9); ctx.lineTo(x1 + 9, y - 6.5); ctx.lineTo(x1 + 1.5, y - 4); ctx.closePath(); ctx.fill();
+      // You.
+      const px = x0 + (x1 - x0) * p;
+      ctx.fillStyle = "#fff";
+      ctx.beginPath(); ctx.arc(px, y, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#000"; ctx.lineWidth = 1; ctx.stroke();
+      const blend = run.themeBlend;
+      if (blend) {
+        ctx.font = "8px monospace"; ctx.textAlign = "center";
+        this.shadowText(`NEXT  ${blend.next.name}`, VIEW_W / 2, y + 13, `rgba(255,255,255,${Math.min(1, blend.k * 3)})`);
+      }
+    }
     // Dash charges beside the health: full ones white; the one refilling fills from black to
     // white, counter-clockwise from the top.
     {
@@ -1197,7 +1257,7 @@ export class Renderer {
     if (run.shake > 0) ctx.translate((Math.random() - 0.5) * run.shake * 0.6, (Math.random() - 0.5) * run.shake * 0.6);
     const camX = run.camX;
     this.camY = run.camY;
-    this.drawBackground(run.theme, camX, t, run.boss, run.zoneProgress);
+    this.drawBlendedBackground(run, camX, t);
     ctx.save();
     ctx.translate(0, -Math.round(run.camY));
     this.drawTerrain(run, camX);

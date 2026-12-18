@@ -235,6 +235,22 @@ export class Run {
     this.messageTicks = ticks;
   }
 
+  /** 0..1 progress to the end of this level (in flight, to the point the next level takes over). */
+  get levelProgress(): number {
+    const end = this.gameMode === "flight" ? this.zoneEndX - VIEW_W * 1.2 : this.zoneEndX;
+    const span = end - this.zoneStartX;
+    return span > 0 ? Math.max(0, Math.min(1, (this.camX - this.zoneStartX) / span)) : 0;
+  }
+
+  /** Flight: the next level's look, and how far (0..1) the sky has already turned toward it. */
+  get themeBlend(): { next: Theme; k: number } | null {
+    if (this.gameMode !== "flight" || this.mode !== "run") return null;
+    const p = this.levelProgress;
+    if (p < 0.65) return null;
+    const x = (p - 0.65) / 0.35;
+    return { next: THEMES[(this.themeIndex + 1) % THEMES.length], k: x * x * (3 - 2 * x) };
+  }
+
   /** 0..1 progress through the current zone. */
   get zoneProgress(): number {
     const span = this.zoneEndX - this.zoneStartX;
@@ -833,7 +849,7 @@ export class Run {
   private updateFlight(): void {
     if (this.gameMode === "flight" && this.mode === "run") {
       if (this.flightBase < 0) this.flightBase = this.tuning.runSpeed;
-      this.tuning.runSpeed = this.flightBase + Math.round(10 * this.zoneProgress * 10) / 10;
+      this.tuning.runSpeed = this.flightBase + Math.round(10 * this.levelProgress * 10) / 10;
     }
     if (this.gameMode !== "flight" || this.flightBuilt === this.zone) return;
     if (this.player.body.x < this.zoneEndX - VIEW_W * 1.2) return;

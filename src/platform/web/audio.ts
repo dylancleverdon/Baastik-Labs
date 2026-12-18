@@ -64,7 +64,8 @@ export class WebAudio {
     const prev = old?.el;
     const start = () => {
       if (this.current?.el !== el) return;
-      const at = prev ? prev.currentTime : 0;
+      // The game-over song is its own piece: it starts from the top instead of in step.
+      const at = prev && key !== "gameover" && old?.key !== "gameover" ? prev.currentTime : 0;
       if (at > 0 && Number.isFinite(el.duration) && el.duration > 0) el.currentTime = at % el.duration;
       void el.play().catch(() => {});
       this.fade(el, this.musicVolume);

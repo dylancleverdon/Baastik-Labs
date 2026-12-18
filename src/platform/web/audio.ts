@@ -7,6 +7,8 @@ type TrackMap = Record<string, string>;
 export class WebAudio {
   private ctx: AudioContext | null = null;
   private tracks: TrackMap = {};
+  /** Display names from tracks.json "names" (else the key). */
+  names: Record<string, string> = {};
   private current: { key: string; el: HTMLAudioElement } | null = null;
   musicVolume = 0.7;
   sfxVolume = 0.5;
@@ -15,12 +17,16 @@ export class WebAudio {
     try {
       const r = await fetch(base + "tracks.json");
       if (!r.ok) return;
-      const raw = (await r.json()) as TrackMap;
+      const raw = (await r.json()) as Record<string, unknown>;
       for (const [k, v] of Object.entries(raw)) if (typeof v === "string" && v) this.tracks[k] = base + v;
+      if (raw.names && typeof raw.names === "object") this.names = { ...(raw.names as Record<string, string>) };
     } catch {
       /* no music folder: silent */
     }
   }
+
+  /** Song keys available, in tracks.json order. */
+  get songKeys(): string[] { return Object.keys(this.tracks); }
 
   private ensure(): AudioContext | null {
     if (!this.ctx) {

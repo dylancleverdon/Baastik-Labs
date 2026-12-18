@@ -8,11 +8,13 @@ import { createTuning, type Tuning } from "./tuning";
  * Screen flow: title -> run -> (item pick after each boss) -> pause / game over. Platform-agnostic:
  * a platform feeds Input each tick and draws whatever state this exposes.
  */
-export type Screen = "title" | "run" | "pause" | "items" | "gameover" | "cleared" | "controls";
+export type Screen = "title" | "run" | "pause" | "items" | "gameover" | "cleared" | "controls" | "music";
 
 export const TITLE_ITEMS = ["mode", "seed", "section", "difficulty", "start", "controls"] as const;
 /** Rows of the controls screen: rebindable actions, then reset and back. */
-export const CONTROL_ITEMS = ["music", "sfx", "left", "right", "up", "down", "jump", "attack", "dash", "reset", "back"] as const;
+export const CONTROL_ITEMS = ["music", "sfx", "songs", "left", "right", "up", "down", "jump", "attack", "dash", "reset", "back"] as const;
+/** Rows of the music screen: which song plays where ("level1".. = running on that level). */
+export const MUSIC_SLOTS = ["level1", "level2", "level3", "level4", "level5", "level6", "level7", "level8", "boss", "title", "gameover", "back"] as const;
 /** Stages shown on the title screen (placeholders past the ones built). */
 export const STAGE_COUNT = 8;
 export const PAUSE_ITEMS = ["resume", "restart-section", "restart-run", "new-run", "settings", "quit"] as const;
@@ -30,6 +32,8 @@ export interface SaveData {
   /** Volume 0-10 for music and sound effects. */
   volMusic?: number;
   volSfx?: number;
+  /** Song chosen per music slot (MUSIC_SLOTS); missing = the built-in default. */
+  songs?: Record<string, string>;
 }
 
 export class App {
@@ -67,6 +71,7 @@ export class App {
       case "pause": return this.updatePause(input);
       case "items": return this.updateItems(input);
       case "controls": return this.updateControls(input);
+      case "music": return this.updateMusic(input);
       case "gameover":
       case "cleared": return this.updateGameOver(input);
     }
@@ -120,6 +125,28 @@ export class App {
     if (item === "controls" && input.confirm) { this.settingsFrom = "title"; this.screen = "controls"; this.menuIndex = 0; this.events.push("menu"); }
   }
 
+  /** Songs the player can pick from (set by the platform once it knows its music). */
+  songOptions: string[] = [];
+
+  private updateMusic(input: Input): void {
+    const leave = () => { this.screen = "controls"; this.menuIndex = CONTROL_ITEMS.indexOf("songs"); };
+    if (input.back || input.pause) return leave();
+    this.nav(input, MUSIC_SLOTS.length);
+    const slot = MUSIC_SLOTS[this.menuIndex];
+    if (slot === "back") { if (input.confirm) { this.events.push("menu"); leave(); } return; }
+    const d = input.menuRight || input.confirm ? 1 : input.menuLeft ? -1 : 0;
+    if (!d) return;
+    // "" = default, then each song.
+    const opts = ["", ...this.songOptions];
+    const cur = Math.max(0, opts.indexOf(this.save.songs?.[slot] ?? ""));
+    const next = opts[(cur + d + opts.length) % opts.length];
+    const songs = { ...(this.save.songs ?? {}) };
+    if (next) songs[slot] = next; else delete songs[slot];
+    this.save = { ...this.save, songs };
+    this.onSave(this.save);
+    this.events.push("menu");
+  }
+
   private updateControls(input: Input): void {
     if (this.rebinding) return; // the platform is waiting for a key
     const leave = () => {
@@ -143,6 +170,7 @@ export class App {
     if (!input.confirm) return;
     this.events.push("menu");
     if (item === "back") leave();
+    else if (item === "songs") { this.screen = "music"; this.menuIndex = 0; }
     else if (item === "reset") this.events.push("rebind:reset");
     else { this.rebinding = item; this.events.push(`rebind:${item}`); }
   }

@@ -1,5 +1,5 @@
 import builtinLibrary from "../../../chunks/library.json";
-import { App, type SaveData } from "../../core/app";
+import { App, MUSIC_SLOTS, type SaveData } from "../../core/app";
 import { DT } from "../../core/constants";
 import type { ChunkLibrary } from "../../core/library";
 import type { Run } from "../../core/run";
@@ -18,7 +18,7 @@ app.entropy = () => (crypto.getRandomValues(new Uint32Array(1))[0] ^ Date.now())
 const SAVE_KEY = "concrete.save";
 try {
   const s = JSON.parse(localStorage.getItem(SAVE_KEY) ?? "null") as SaveData | null;
-  if (s && typeof s.unlocked === "number") app.save = { unlocked: s.unlocked, best: s.best ?? 0, difficulty: s.difficulty === "easy" ? "easy" : "hard", mode: s.mode === "flight" ? "flight" : "fight", volMusic: s.volMusic ?? 8, volSfx: s.volSfx ?? 8 };
+  if (s && typeof s.unlocked === "number") app.save = { unlocked: s.unlocked, best: s.best ?? 0, difficulty: s.difficulty === "easy" ? "easy" : "hard", mode: s.mode === "flight" ? "flight" : "fight", volMusic: s.volMusic ?? 8, volSfx: s.volSfx ?? 8, songs: s.songs && typeof s.songs === "object" ? s.songs : {} };
 } catch { /* fresh save */ }
 app.onSave = (s) => {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch { /* not persisted */ }
@@ -27,7 +27,7 @@ app.onSave = (s) => {
 const renderer = new Renderer(canvas);
 const input = new WebInput(window);
 const audio = new WebAudio();
-void audio.loadManifest();
+void audio.loadManifest().then(() => { app.songOptions = audio.songKeys; renderer.songNames = audio.names; });
 const dev = new DevPanel(app, (typing) => (input.suspended = typing));
 
 // Chunk library: the shipped one plus (optionally) chunks you built in the map builder.
@@ -54,15 +54,29 @@ let acc = 0;
 let fps = 60;
 let lastRun: Run | null = null;
 
+/** Built-in song per music slot; the MUSIC settings page can override any of them. */
+const DEFAULT_SONGS: Record<string, string[]> = {
+  title: ["title"], gameover: ["gameover"], boss: ["boss"],
+  level2: ["late", "run"], level4: ["datacore", "run"], level5: ["stage5", "run"],
+};
+
+function songsFor(slot: string): string[] {
+  const pick = app.save.songs?.[slot];
+  const base = DEFAULT_SONGS[slot] ?? (slot.startsWith("level") ? ["run"] : []);
+  return pick ? [pick, ...base] : base;
+}
+
 function musicFor(): string[] {
   const run = app.run;
-  if (app.screen === "title" || !run) return ["title"];
-  if (app.screen === "gameover") return ["gameover"];
-  if (run.boss) return run.boss.def.mini ? ["miniboss", "boss"] : ["boss"];
-  // Level music while running (bosses keep theirs): level 2 "late", level 4 data core, level 5 its own.
-  const level: Record<number, string> = { 1: "late", 3: "datacore", 4: "stage5" };
-  if (level[run.zone]) return [`zone-${run.theme.id}`, level[run.zone], "run"];
-  return [`zone-${run.theme.id}`, "run"];
+  // Picking songs: preview the one on the highlighted row.
+  if (app.screen === "music") {
+    const slot = MUSIC_SLOTS[app.menuIndex];
+    return slot === "back" ? ["title"] : songsFor(slot);
+  }
+  if (app.screen === "title" || !run) return songsFor("title");
+  if (app.screen === "gameover") return songsFor("gameover");
+  if (run.boss) return run.boss.def.mini ? ["miniboss", ...songsFor("boss")] : songsFor("boss");
+  return songsFor(`level${run.zone + 1}`);
 }
 
 function tick(): void {

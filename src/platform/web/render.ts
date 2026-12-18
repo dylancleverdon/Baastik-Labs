@@ -1,4 +1,4 @@
-import { App, CONTROL_ITEMS, GAMEOVER_ITEMS, PAUSE_ITEMS, STAGE_COUNT } from "../../core/app";
+import { App, CONTROL_ITEMS, GAMEOVER_ITEMS, MUSIC_SLOTS, PAUSE_ITEMS, STAGE_COUNT } from "../../core/app";
 import { BossFight } from "../../core/boss";
 declare const __GAME_VERSION__: string | undefined;
 import { DT, ROWS, TILE, VIEW_H, VIEW_W } from "../../core/constants";
@@ -110,13 +110,13 @@ export class Renderer {
     const ctx = this.ctx;
     ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     ctx.imageSmoothingEnabled = false;
-    if (app.screen === "controls" && app.run && app.run.mode !== "dead") {
+    if ((app.screen === "controls" || app.screen === "music") && app.run && app.run.mode !== "dead") {
       // Settings opened from the pause menu: over the paused game.
       this.drawRun(app.run, overlays, dev);
       this.ctx.fillStyle = "rgba(0,0,0,0.5)";
       this.ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-      this.drawControls(app, app.tick);
-    } else if (app.screen === "title" || app.screen === "controls" || !app.run) {
+      if (app.screen === "music") this.drawMusic(app); else this.drawControls(app, app.tick);
+    } else if (app.screen === "title" || app.screen === "controls" || app.screen === "music" || !app.run) {
       this.drawTitle(app);
     } else {
       this.drawRun(app.run, overlays, dev);
@@ -1318,6 +1318,7 @@ export class Renderer {
     const unlocked = Math.min(STAGE_COUNT, app.save.unlocked + 1);
     const stage = Math.min(app.startZone, app.save.unlocked);
     if (app.screen === "controls") return this.drawControls(app, t);
+    if (app.screen === "music") return this.drawMusic(app);
     // Rows: mode, seed, stage, difficulty, start, controls.
     const rows = [114, 132, 152, 172, 192, 210];
     const M = 1; // offset of the old rows (mode was added on top)
@@ -1364,15 +1365,15 @@ export class Renderer {
   private drawControls(app: App, t: number): void {
     const ctx = this.ctx;
     const accent = THEMES[0].accent;
-    ctx.fillStyle = "rgba(0,0,0,0.55)";
-    ctx.fillRect(VIEW_W / 2 - 130, 100, 260, 168);
+    ctx.fillStyle = "rgba(0,0,0,0.85)";
+    ctx.fillRect(VIEW_W / 2 - 130, 92, 260, 176);
     ctx.textAlign = "left";
     ctx.font = "bold 10px monospace";
     const vol = (v: number | undefined) => { const n = v ?? 8; return "■".repeat(n) + "□".repeat(10 - n); };
     const vals: Record<string, string> = { ...this.keys, music: vol(app.save.volMusic), sfx: vol(app.save.volSfx) };
-    const names: Record<string, string> = { music: "MUSIC VOLUME", sfx: "SOUND VOLUME", left: "MOVE LEFT", right: "MOVE RIGHT", up: "UP / AIM UP", down: "DOWN / FAST-FALL", jump: "JUMP", attack: "ATTACK", dash: "DASH", reset: "RESET TO DEFAULTS", back: "BACK" };
+    const names: Record<string, string> = { music: "MUSIC VOLUME", sfx: "SOUND VOLUME", songs: "SONGS  ▶", left: "MOVE LEFT", right: "MOVE RIGHT", up: "UP / AIM UP", down: "DOWN / FAST-FALL", jump: "JUMP", attack: "ATTACK", dash: "DASH", reset: "RESET TO DEFAULTS", back: "BACK" };
     CONTROL_ITEMS.forEach((item, i) => {
-      const y = 112 + i * 14;
+      const y = 104 + i * 13.5;
       const sel = app.menuIndex === i;
       if (sel) { ctx.fillStyle = "#fff"; ctx.fillRect(VIEW_W / 2 - 126, y - 9, 2, 12); }
       const col = sel ? accent : "#fff";
@@ -1387,6 +1388,38 @@ export class Renderer {
     ctx.textAlign = "center";
     ctx.font = "8px monospace";
     this.shadowText("DOUBLE-TAP JUMP IN THE AIR = UP-DASH · ESC PAUSE / CANCEL · ` DEV", VIEW_W / 2, VIEW_H - 4, "rgba(255,255,255,0.6)");
+  }
+
+  /** Song display names (from tracks.json "names"). */
+  songNames: Record<string, string> = {};
+
+  /** Settings > SONGS: which song plays on each level, the bosses, the title and game over. */
+  private drawMusic(app: App): void {
+    const ctx = this.ctx;
+    const accent = THEMES[0].accent;
+    ctx.fillStyle = "rgba(0,0,0,0.85)";
+    ctx.fillRect(VIEW_W / 2 - 150, 84, 300, 184);
+    ctx.font = "bold 10px monospace";
+    const label: Record<string, string> = { boss: "BOSS FIGHTS", title: "TITLE SCREEN", gameover: "GAME OVER", back: "BACK" };
+    const DEFAULT: Record<string, string> = { level2: "late", level4: "datacore", level5: "stage5", boss: "boss", title: "title", gameover: "gameover" };
+    const name = (k: string) => (this.songNames[k] ?? k).toUpperCase();
+    MUSIC_SLOTS.forEach((slot, i) => {
+      const y = 96 + i * 14.5;
+      const sel = app.menuIndex === i;
+      if (sel) { ctx.fillStyle = "#fff"; ctx.fillRect(VIEW_W / 2 - 146, y - 9, 2, 12); }
+      const col = sel ? accent : "#fff";
+      ctx.textAlign = "left";
+      const lv = slot.startsWith("level") ? `LEVEL ${slot.slice(5)}` : label[slot];
+      this.shadowText(lv, VIEW_W / 2 - 138, y, col);
+      if (slot === "back") return;
+      const pick = app.save.songs?.[slot];
+      const text = pick ? name(pick) : `DEFAULT (${name(DEFAULT[slot] ?? "run")})`;
+      ctx.textAlign = "right";
+      this.shadowText(sel ? `< ${text} >` : text, VIEW_W / 2 + 142, y, pick ? col : sel ? col : "rgba(255,255,255,0.6)");
+    });
+    ctx.textAlign = "center";
+    ctx.font = "8px monospace";
+    this.shadowText("LEFT / RIGHT TO CHANGE · THE HIGHLIGHTED SONG PLAYS", VIEW_W / 2, VIEW_H - 4, "rgba(255,255,255,0.6)");
   }
 
   private drawMenu(title: string, items: string[], index: number, run: Run): void {

@@ -332,3 +332,26 @@ describe("flight start stage", () => {
     expect(app.tuning.runSpeed).toBe(170);
   });
 });
+
+describe("songs page", () => {
+  it("settings > songs picks a song per level and saves it", () => {
+    const app = new App();
+    let saved: unknown = null;
+    app.onSave = (s) => { saved = s; };
+    app.songOptions = ["run", "late", "datacore"];
+    app.screen = "controls";
+    app.menuIndex = 2; // SONGS
+    app.update({ ...emptyInput(), confirm: true });
+    expect(app.screen).toBe("music");
+    app.update({ ...emptyInput(), menuDown: true }); // level 2
+    app.update({ ...emptyInput(), menuRight: true });
+    app.update({ ...emptyInput(), menuRight: true });
+    expect(app.save.songs).toEqual({ level2: "late" });
+    expect(saved).toBeTruthy();
+    app.update({ ...emptyInput(), menuLeft: true });
+    app.update({ ...emptyInput(), menuLeft: true });
+    expect(app.save.songs).toEqual({});
+    app.update({ ...emptyInput(), back: true });
+    expect(app.screen).toBe("controls");
+  });
+});

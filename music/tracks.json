@@ -1,1 +1,18 @@
-{ "title": "title.mp3", "run": "run.mp3", "boss": "boss.mp3", "late": "late.mp3", "datacore": "datacore.mp3", "stage5": "stage5.mp3", "gameover": "gameover.mp3" }
+{
+  "title": "title.mp3",
+  "run": "run.mp3",
+  "boss": "boss.mp3",
+  "late": "late.mp3",
+  "datacore": "datacore.mp3",
+  "stage5": "stage5.mp3",
+  "gameover": "gameover.mp3",
+  "names": {
+    "title": "Title",
+    "run": "Main run",
+    "boss": "Boss",
+    "late": "DC Noise 3",
+    "datacore": "Data core",
+    "stage5": "Squaloring time",
+    "gameover": "Squalorin time 2"
+  }
+}

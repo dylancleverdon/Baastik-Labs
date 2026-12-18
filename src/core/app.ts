@@ -16,7 +16,7 @@ export const CONTROL_ITEMS = ["music", "sfx", "left", "right", "up", "down", "ju
 /** Stages shown on the title screen (placeholders past the ones built). */
 export const STAGE_COUNT = 8;
 export const PAUSE_ITEMS = ["resume", "restart-section", "restart-run", "new-run", "settings", "quit"] as const;
-export const GAMEOVER_ITEMS = ["retry", "new", "title"] as const;
+export const GAMEOVER_ITEMS = ["new", "retry", "title"] as const;
 
 /** What persists between runs (the platform stores it). */
 export interface SaveData {

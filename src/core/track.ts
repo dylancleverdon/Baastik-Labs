@@ -50,7 +50,7 @@ export const FIGHT_LAYOUT: Layout = ["chunk", "chunk", "boss"];
 /** The ninja's pace. `pace` scales it with your run speed (difficulty), relative to 150. */
 export function zoneSpeed(zone: number, index: number, mods: ZoneMods, pace = 1): number {
   // Capped at 80% of your run speed so a clean run always gains ground on him.
-  return Math.min(120, 76 + zone * 14 + index * 1.5 + mods.speed) * pace;
+  return Math.min(120, 94 + zone * 9 + index * 1.5 + mods.speed) * pace;
 }
 
 export function zoneDifficulty(zone: number, index: number, mods: ZoneMods): number {

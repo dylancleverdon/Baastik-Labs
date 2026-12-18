@@ -250,9 +250,12 @@ export function stepBody(b: Body, c: Controls, t: Tuning, world: TileQuery): Ste
 
   if (b.dashTicks <= 0) {
     // Horizontal control. Full authority in the air: reversing uses airTurnAccel.
-    const target = c.moveX * t.runSpeed;
+    // Hills: a little slower running up, a little faster running down.
+    const hill = b.slope !== 0 && b.onGround && c.moveX !== 0 ? (c.moveX === b.slope ? t.slopeDownhill : t.slopeUphill) : 1;
+    const top = t.runSpeed * hill;
+    const target = c.moveX * top;
     let accel: number;
-    if (c.moveX !== 0 && Math.abs(b.vx) > t.runSpeed && Math.sign(b.vx) === c.moveX) {
+    if (c.moveX !== 0 && Math.abs(b.vx) > top && Math.sign(b.vx) === c.moveX) {
       accel = t.overspeedDecay;
     } else if (b.onGround) {
       accel = c.moveX === 0 ? t.groundDecel : Math.sign(b.vx) === -c.moveX ? t.groundTurnAccel : t.groundAccel;

@@ -38,6 +38,9 @@ export interface Tuning {
   dashCooldownTicks: number;
   /** Ticks to refill one dash charge. */
   dashRechargeTicks: number;
+  /** Run speed multipliers on slopes. */
+  slopeUphill: number;
+  slopeDownhill: number;
   /** Speed kept (as a fraction) when a dash ends. */
   dashEndKeep: number;
 
@@ -82,6 +85,8 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   dashTicks: 9,
   dashCooldownTicks: 18,
   dashRechargeTicks: 75,
+  slopeUphill: 0.88,
+  slopeDownhill: 1.12,
   dashEndKeep: 0.6,
 
   stompBounce: 380,

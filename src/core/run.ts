@@ -673,7 +673,9 @@ export class Run {
         const frontCol = Math.floor(lead / TILE);
         const footRow = Math.floor((e.y + e.h + 1) / TILE);
         const bodyRow = Math.floor((e.y + e.h - 1) / TILE);
-        const wall = this.track.tileAt(Math.floor((e.vx < 0 ? nx : nx + e.w) / TILE), bodyRow) === Tile.Solid;
+        // Walls and slopes both turn them round (they stay on flat roof).
+        const blocks = (c: number) => { const g = this.track.tileAt(c, bodyRow); return g === Tile.Solid || g === Tile.SlopeUp || g === Tile.SlopeDown; };
+        const wall = blocks(Math.floor((e.vx < 0 ? nx : nx + e.w) / TILE)) || blocks(Math.floor(lead / TILE));
         const isFloor = (c: number) => { const g = this.track.tileAt(c, footRow); return g === Tile.Solid || g === Tile.OneWay; };
         if (wall || !isFloor(frontCol) || !isFloor(Math.floor((e.vx < 0 ? nx : nx + e.w - 1) / TILE))) e.vx = -e.vx;
         else e.x = nx;

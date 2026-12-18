@@ -782,9 +782,15 @@ export class Renderer {
   private stepNinja(run: Run, front: number): number {
     const n = this.ninja, tr = run.track, G = 1400;
     const fx = front - 6; // where his feet are
+    // Highest surface he can stand on in this column: roofs, thin platforms and slopes.
     const top = (x: number): number | null => {
-      const col = Math.floor(x / TILE);
-      for (let r = 2; r < ROWS; r++) if (tr.tileAt(col, r) === Tile.Solid) return r * TILE;
+      const col = Math.floor(x / TILE), fx = x - col * TILE;
+      for (let r = 2; r < ROWS; r++) {
+        const t = tr.tileAt(col, r);
+        if (t === Tile.Solid || t === Tile.OneWay) return r * TILE;
+        if (t === Tile.SlopeUp) return r * TILE + (TILE - fx);
+        if (t === Tile.SlopeDown) return r * TILE + fx;
+      }
       return null;
     };
     const reset = () => { n.x = fx; n.y = top(fx) ?? top(fx + TILE * 2) ?? VIEW_H - 32; n.vy = 0; n.air = false; };
@@ -797,7 +803,11 @@ export class Renderer {
       n.x += dx;
       if (!n.air) {
         const here = top(n.x), ahead = top(n.x + TILE * 0.7);
-        if (ahead === null || ahead < n.y - 2) {
+        const slopeAt = (x: number) => { const c = Math.floor(x / TILE); for (let r = 2; r < ROWS; r++) { const t = tr.tileAt(c, r); if (t !== Tile.Empty) return t === Tile.SlopeUp || t === Tile.SlopeDown; } return false; };
+        const onSlope = slopeAt(n.x) || slopeAt(n.x + TILE * 0.7);
+        if (onSlope && here !== null && Math.abs(here - n.y) <= TILE) {
+          n.y = here; // walk the slope
+        } else if (ahead === null || ahead < n.y - 2) {
           // Gap or a ledge up ahead: jump to where the next roof starts.
           let lx = n.x + TILE * 0.7, ly: number | null = ahead;
           if (ahead === null) {

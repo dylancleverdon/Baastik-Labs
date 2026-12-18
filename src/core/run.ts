@@ -348,7 +348,7 @@ export class Run {
     if (!this.pendingSpawn) this.chaserX += this.scrollSpeed * DT;
     // You're faster than him: pull away, up to about a screen of lead.
     const b = this.player.body;
-    this.chaserX = Math.max(this.chaserX, b.x - VIEW_W * 4);
+    this.chaserX = Math.max(this.chaserX, b.x - VIEW_W * 2.5);
     // The camera follows you (a little behind centre so you see what's coming).
     const focusX = this.pendingSpawn ? this.pendingSpawn.x : b.x;
     const camTarget = Math.max(0, focusX - VIEW_W * 0.38);
